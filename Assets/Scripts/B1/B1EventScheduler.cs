@@ -39,6 +39,10 @@ public class B1EventScheduler : MonoBehaviour
     private float _voiceUntil;
     private FirstStoneGuide opening;
 
+    /// <summary>外部字母概率（可选）：返回 26 个字母(A-Z)的相对权重（>=0）；null 或长度不是 26 表示不干预。
+    /// 为空时保持原均匀随机；只用于 Prototype C 的词汇辅助（WordProbabilitySystem）。</summary>
+    [System.NonSerialized] public System.Func<float[]> externalLetterWeights;
+
     /// <summary>外部（语音识别）调用：让 word 里的字母在接下来几秒内高频掉落。优先于恐龙需求/Homecoming。</summary>
     public void VoiceFocusWord(string word)
     {
@@ -144,7 +148,7 @@ public class B1EventScheduler : MonoBehaviour
             }
             else
             {
-                c = Alpha[Random.Range(0, Alpha.Length)];
+                c = PickRandomLetter();
             }
 
             if (c != '\0')
@@ -158,6 +162,32 @@ public class B1EventScheduler : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>纯随机字母。若外部提供了 A-Z 额外权重，则按「基础 1 + 额外权重」加权抽取；
+    /// 权重为空/长度不符时与原逻辑完全一致（均匀随机）。</summary>
+    /// <summary>纯随机字母。若外部提供了 A-Z 相对权重，则直接按权重抽取；
+    /// 权重为空/长度不符时与原逻辑完全一致（均匀随机）。</summary>
+    private char PickRandomLetter()
+    {
+        float[] weights = externalLetterWeights != null ? externalLetterWeights() : null;
+        if (weights == null || weights.Length != Alpha.Length)
+            return Alpha[Random.Range(0, Alpha.Length)];
+
+        float total = 0f;
+        for (int i = 0; i < Alpha.Length; i++)
+            total += Mathf.Max(0f, weights[i]);
+
+        if (total <= 0f)
+            return Alpha[Random.Range(0, Alpha.Length)];
+
+        float roll = Random.value * total;
+        for (int i = 0; i < Alpha.Length; i++)
+        {
+            roll -= Mathf.Max(0f, weights[i]);
+            if (roll <= 0f) return Alpha[i];
+        }
+        return Alpha[Alpha.Length - 1];
     }
 
     internal PhysicsLetter DropLetter(char letter, Vector2 position, float speed, bool guided = false)

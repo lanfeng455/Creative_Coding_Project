@@ -67,6 +67,10 @@ public class RightHandIndexRayProvider : MonoBehaviour
     [Tooltip("自适应平滑：单帧指尖位移速度超过该值（屏幕像素/秒）时几乎不再平滑，让快甩跟手；0 = 关闭自适应，始终用 smoothingAlpha")]
     public float fastMotionSpeedPx = 2000f;
 
+    [Header("运动采样（MediaPipe 时间戳）")]
+    [Tooltip("相邻两次真实结果时间戳的间隔超过这个值（秒）就重置运动采样，避免把丢帧前后的位移合并成一次高速动作")]
+    public float motionResetGapSeconds = 0.2f;
+
     // EMA 缓存
     private Vector2 _smoothedPip;
     private Vector2 _smoothedTip;
@@ -83,6 +87,9 @@ public class RightHandIndexRayProvider : MonoBehaviour
     private int _tipMode = TipModeNone;           // 当前生效的模式
     private float _lastTwoSampleTime = -1f;       // 上一次"真正拿到双手指尖"的时间
     private float _lastOneSampleTime = -1f;       // 上一次"真正拿到单手指尖"的时间
+    private long _lastTwoSampleTs = -1;           // 上一次双手真实结果的 MediaPipe 时间戳（毫秒）
+    private long _lastOneSampleTs = -1;           // 上一次单手真实结果的 MediaPipe 时间戳（毫秒）
+    private bool _motionHistoryValid;             // 运动历史是否连续（丢帧/预测后置 false，下次真实结果重启）
     private bool _lastFreshHadTwo;                // 最近一帧新结果是否给出了双手
     private bool _lastFreshHadHands;              // 最近一帧新结果是否至少给出了手
     private Vector2 _tipVelA, _tipVelB, _tipVelS; // 指尖速度（像素/秒），仅用于宽限期外推
@@ -117,6 +124,16 @@ public class RightHandIndexRayProvider : MonoBehaviour
     /// <summary>单手时的 PIP（屏幕坐标）</summary>
     public Vector2 PipScreenSingle { get; private set; }
 
+    // —— 运动采样元信息（供 SlingshotBand 判断"要不要新增速度采样"）——
+    /// <summary>真实结果采样序号：每收到一帧新的、确实带指尖的结果 +1。消费方据此判断是否新增采样点。</summary>
+    public int TipSampleVersion { get; private set; }
+    /// <summary>最近一次真实结果对应的 MediaPipe 时间戳（毫秒，来自 Runner.ResultTimestampMs）。</summary>
+    public long TipSampleTimestampMs { get; private set; }
+    /// <summary>当前 TipScreenA/B 是否来自丢帧保持/外推（true = 不是最新真实结果）。</summary>
+    public bool TipDataIsPredicted { get; private set; }
+    /// <summary>本次真实采样是否重新开始了运动历史（丢帧恢复 / 间隔过大 / 模式切换）。</summary>
+    public bool TipSampleMotionReset { get; private set; }
+
     // The porch uses the same mirrored screen coordinates as the letter slingshot.
     internal bool TrackPorchPinch { get; set; }
     private int pinchFrame = -10;
@@ -140,6 +157,7 @@ public class RightHandIndexRayProvider : MonoBehaviour
     // 缓存的反射字段
     private FieldInfo _controllerCurrentTargetField;
     private FieldInfo _runnerAnnotationField;
+    private PropertyInfo _runnerTimestampProp;
     private bool _reflectionInitialized;
 
     // 状态追踪（用来做"状态变化才打印 log"）
@@ -253,6 +271,14 @@ public class RightHandIndexRayProvider : MonoBehaviour
                 Debug.LogWarning("[IndexRay] Runner 上没有 ResultVersion，丢帧宽限将退化为逐帧刷新（旧行为）");
         }
 
+        if (handLandmarkerRunner != null && _runnerTimestampProp == null)
+        {
+            var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            _runnerTimestampProp = handLandmarkerRunner.GetType().GetProperty("ResultTimestampMs", flags);
+            if (_runnerTimestampProp == null)
+                Debug.LogWarning("[IndexRay] Runner 上没有 ResultTimestampMs，运动采样会退回 Unity 时间");
+        }
+
         if (annotationController == null)
         {
             var allBehaviours = FindObjectsOfType<MonoBehaviour>();
@@ -335,6 +361,9 @@ public class RightHandIndexRayProvider : MonoBehaviour
 
         // 只有 Runner 收到新推理结果时版本号才会变；同一份结果被逐帧重复读到时不重复推滤波
         bool fresh = IsFreshResult();
+        // 该时间戳是 MediaPipe 输入图像的提交时间（Runner 内部 Stopwatch），不是相机采集时间；
+        // 只用于"两次真实结果之间"的速度估计，不与 Unity 帧时间混用。
+        long resultTimestampMs = fresh ? ReadResultTimestampMs() : -1;
 
         var raw = _controllerCurrentTargetField.GetValue(annotationController);
         if (raw == null)
@@ -459,7 +488,7 @@ public class RightHandIndexRayProvider : MonoBehaviour
         _lastHandDetected = true;
 
         // 双食指尖提取（乱码雨模式用；手序帧间可能交换 → 内部按 x 排序）
-        UpdateTwoTips(landmarksList, fresh, now);
+        UpdateTwoTips(landmarksList, fresh, now, resultTimestampMs);
 
         // landmarksList[chosenHandIndex] 是 NormalizedLandmarks struct
         // 同样存在 SDK 缓冲竞争风险，越界就当丢手帧跳过
@@ -625,11 +654,11 @@ public class RightHandIndexRayProvider : MonoBehaviour
     private int _lastHandednessFallback = -1;
 
     /// <summary>提取两只手的食指尖（landmark 8），按屏幕 x 排序后 EMA 平滑，写入 TipScreenA/B。
-    /// 同时成对提取 PIP（landmark 6，跟随同一只手），写入 PipScreenA/B（B1 弹力带用）。
+    /// 同时成对提取 PIP（landmark 6，跟随同一只手），写入 PipScreenA/B（B1 弹力带几何用）。
     /// PIP 读取失败只影响 PIP 输出（保留旧值），不影响指尖判定。
-    /// 只在"新的一帧推理结果"上推进滤波与速度；同一份结果的重复读取直接跳过，
-    /// 这样丢帧宽限期（RefreshTipHold）才能按真实推理间隔计时。</summary>
-    private void UpdateTwoTips(System.Collections.IList landmarksList, bool fresh, float now)
+    /// 只在"新的一帧推理结果"上推进滤波与速度；速度的时间基准是相邻真实结果的 MediaPipe 时间戳差，
+    /// 不使用 Unity 帧时间；丢帧恢复 / 时间戳异常 / 模式切换时重置运动历史。</summary>
+    private void UpdateTwoTips(System.Collections.IList landmarksList, bool fresh, float now, long resultTimestampMs)
     {
         if (!fresh) return;
 
@@ -649,40 +678,60 @@ public class RightHandIndexRayProvider : MonoBehaviour
             {
                 _tipSmInit = false;
                 _lastTwoSampleTime = -1f;
+                _lastTwoSampleTs = -1;
+                _motionHistoryValid = false;
                 _tipVelA = _tipVelB = _pipVelA = _pipVelB = Vector2.zero;
             }
 
-            float dt = _lastTwoSampleTime >= 0f ? now - _lastTwoSampleTime : 0f;
-            bool warm = _tipSmInit && dt > 0.001f;
-            float alpha = warm
-                ? AdaptiveAlpha((a - _tipSmA).magnitude / dt, (b - _tipSmB).magnitude / dt)
-                : 1f;
+            long ts = resultTimestampMs >= 0 ? resultTimestampMs : (long)(now * 1000f);
+            long prevTs = _lastTwoSampleTs;
+            float dtSec = prevTs >= 0 ? (ts - prevTs) / 1000f : 0f;
+            float gapLimit = Mathf.Max(0.02f, motionResetGapSeconds);
+            // dtSec <= 0：时间戳重复/倒退；dtSec > 上限：间隔过大 → 都不做速度累计
+            bool dtValid = prevTs >= 0 && dtSec > 0.0001f && dtSec <= gapLimit;
+            bool restartMotion = !_motionHistoryValid || (prevTs >= 0 && !dtValid);
 
+            bool warm = _tipSmInit;
             if (!warm)
             {
                 _tipSmA = a; _tipSmB = b;
                 _pipSmA = pa; _pipSmB = pb;   // 首帧 PIP 无效时暂用指尖，后续帧会收敛
+                _tipVelA = _tipVelB = _pipVelA = _pipVelB = Vector2.zero;
             }
             else
             {
+                float alpha = dtValid
+                    ? AdaptiveAlpha((a - _tipSmA).magnitude / dtSec, (b - _tipSmB).magnitude / dtSec)
+                    : smoothingAlpha;
+
                 Vector2 na = Vector2.Lerp(_tipSmA, a, alpha);
                 Vector2 nb = Vector2.Lerp(_tipSmB, b, alpha);
                 Vector2 npa = Vector2.Lerp(_pipSmA, pa, alpha);
                 Vector2 npb = Vector2.Lerp(_pipSmB, pb, alpha);
 
-                // 速度按"两次真实采样"的间隔算，只用于宽限期外推
-                _tipVelA = Vector2.Lerp(_tipVelA, (na - _tipSmA) / dt, 0.5f);
-                _tipVelB = Vector2.Lerp(_tipVelB, (nb - _tipSmB) / dt, 0.5f);
-                _pipVelA = Vector2.Lerp(_pipVelA, (npa - _pipSmA) / dt, 0.5f);
-                _pipVelB = Vector2.Lerp(_pipVelB, (npb - _pipSmB) / dt, 0.5f);
+                // 速度按"相邻真实结果的时间戳差"算，只用于丢帧宽限期的外推
+                if (dtValid && !restartMotion)
+                {
+                    _tipVelA = Vector2.Lerp(_tipVelA, (na - _tipSmA) / dtSec, 0.5f);
+                    _tipVelB = Vector2.Lerp(_tipVelB, (nb - _tipSmB) / dtSec, 0.5f);
+                    _pipVelA = Vector2.Lerp(_pipVelA, (npa - _pipSmA) / dtSec, 0.5f);
+                    _pipVelB = Vector2.Lerp(_pipVelB, (npb - _pipSmB) / dtSec, 0.5f);
+                }
+                else
+                {
+                    _tipVelA = _tipVelB = _pipVelA = _pipVelB = Vector2.zero;
+                }
 
                 _tipSmA = na; _tipSmB = nb;
                 _pipSmA = npa; _pipSmB = npb;
             }
 
+            if (restartMotion) _tipVelA = _tipVelB = _pipVelA = _pipVelB = Vector2.zero;
+
             _tipSmInit = true;
             _tipMode = TipModeTwo;
             _lastTwoSampleTime = now;
+            _lastTwoSampleTs = ts;
             _lastOneSampleTime = -1f;
             _lastFreshHadTwo = true;
             _lastFreshHadHands = true;
@@ -693,14 +742,21 @@ public class RightHandIndexRayProvider : MonoBehaviour
             PipScreenB = _pipSmB;
             HasTwoTips = true;
             HasOneTip = false;
+
+            _motionHistoryValid = true;
+            TipSampleMotionReset = restartMotion;
+            TipSampleVersion++;
+            TipSampleTimestampMs = ts;
+            TipDataIsPredicted = false;
         }
-        else if (landmarksList.Count >= 1 && TryGetTipScreen(landmarksList, 0, out Vector2 ts))
+        else if (landmarksList.Count >= 1 && TryGetTipScreen(landmarksList, 0, out Vector2 tsTip))
         {
             // 刚少了一只手：先由宽限期顶住双手弹床，不立刻退化成单手（否则弹床会瞬间断成一半）
             if (_tipMode == TipModeTwo && now - _lastTwoSampleTime < trackingGraceSeconds)
             {
                 _lastFreshHadTwo = false;
                 _lastFreshHadHands = true;
+                _motionHistoryValid = false;
                 return;
             }
 
@@ -710,20 +766,32 @@ public class RightHandIndexRayProvider : MonoBehaviour
                 _tipSmSInit = false;
                 _pipSmSInit = false;
                 _lastOneSampleTime = -1f;
+                _lastOneSampleTs = -1;
+                _motionHistoryValid = false;
                 _tipVelS = Vector2.zero;
             }
 
-            float dt = _lastOneSampleTime >= 0f ? now - _lastOneSampleTime : 0f;
-            bool warmS = _tipSmSInit && dt > 0.001f;
-            float alphaS = warmS ? AdaptiveAlpha((ts - _tipSmS).magnitude / dt) : 1f;
+            long ts = resultTimestampMs >= 0 ? resultTimestampMs : (long)(now * 1000f);
+            long prevTs = _lastOneSampleTs;
+            float dtSec = prevTs >= 0 ? (ts - prevTs) / 1000f : 0f;
+            float gapLimit = Mathf.Max(0.02f, motionResetGapSeconds);
+            bool dtValid = prevTs >= 0 && dtSec > 0.0001f && dtSec <= gapLimit;
+            bool restartMotion = !_motionHistoryValid || (prevTs >= 0 && !dtValid);
 
-            if (!warmS) { _tipSmS = ts; _tipVelS = Vector2.zero; }
+            bool warmS = _tipSmSInit;
+            float alphaS = 1f;
+            if (!warmS) { _tipSmS = tsTip; _tipVelS = Vector2.zero; }
             else
             {
-                Vector2 ns = Vector2.Lerp(_tipSmS, ts, alphaS);
-                _tipVelS = Vector2.Lerp(_tipVelS, (ns - _tipSmS) / dt, 0.5f);
+                alphaS = dtValid ? AdaptiveAlpha((tsTip - _tipSmS).magnitude / dtSec) : smoothingAlpha;
+                Vector2 ns = Vector2.Lerp(_tipSmS, tsTip, alphaS);
+                if (dtValid && !restartMotion)
+                    _tipVelS = Vector2.Lerp(_tipVelS, (ns - _tipSmS) / dtSec, 0.5f);
+                else
+                    _tipVelS = Vector2.zero;
                 _tipSmS = ns;
             }
+            if (restartMotion) _tipVelS = Vector2.zero;
             _tipSmSInit = true;
 
             if (TryGetLandmarkScreen(landmarksList, 0, IndexPip, out Vector2 ps))
@@ -731,10 +799,11 @@ public class RightHandIndexRayProvider : MonoBehaviour
                 if (!_pipSmSInit) { _pipSmS = ps; _pipSmSInit = true; }
                 else _pipSmS = Vector2.Lerp(_pipSmS, ps, alphaS);
             }
-            else if (!_pipSmSInit) { _pipSmS = ts; _pipSmSInit = true; }
+            else if (!_pipSmSInit) { _pipSmS = tsTip; _pipSmSInit = true; }
 
             _tipMode = TipModeSingle;
             _lastOneSampleTime = now;
+            _lastOneSampleTs = ts;
             _lastFreshHadTwo = false;
             _lastFreshHadHands = true;
 
@@ -742,13 +811,28 @@ public class RightHandIndexRayProvider : MonoBehaviour
             PipScreenSingle = _pipSmS;
             HasTwoTips = false;
             HasOneTip = true;
+
+            _motionHistoryValid = true;
+            TipSampleMotionReset = restartMotion;
+            TipSampleVersion++;
+            TipSampleTimestampMs = ts;
+            TipDataIsPredicted = false;
         }
         else
         {
             // 这一帧拿到了手但指尖读不出来（SDK 缓冲竞争）：交给宽限期顶住，不立刻清空
             _lastFreshHadTwo = false;
             _lastFreshHadHands = true;
+            _motionHistoryValid = false;
         }
+    }
+
+    /// <summary>读取 Runner 的最近结果时间戳（毫秒）。拿不到返回 -1，调用方退回 Unity 时间。</summary>
+    private long ReadResultTimestampMs()
+    {
+        if (_runnerTimestampProp == null) return -1;
+        try { return (long)_runnerTimestampProp.GetValue(handLandmarkerRunner); }
+        catch { return -1; }
     }
 
     /// <summary>是否拿到了一帧"新的"推理结果。Runner 没有 ResultVersion（旧版）时退化为每帧都算新。</summary>
@@ -796,6 +880,8 @@ public class RightHandIndexRayProvider : MonoBehaviour
 
         if (_tipMode == TipModeNone)
         {
+            TipDataIsPredicted = false;
+            _motionHistoryValid = false;
             if (HasTwoTips || HasOneTip || _tipSmInit || _tipSmSInit)
             {
                 HasTwoTips = false;
@@ -814,6 +900,11 @@ public class RightHandIndexRayProvider : MonoBehaviour
 
         bool holding = _tipMode == TipModeTwo ? !_lastFreshHadTwo : !_lastFreshHadHands;
         bool extrapolate = holding && predictDuringGrace && age > 0f;
+
+        // 当前指尖不是来自最新真实结果（丢帧保持/外推）→ 标记为预测；
+        // 消费方（SlingshotBand）据此禁止触发弹射，也不会把这段位移累计成速度。
+        TipDataIsPredicted = holding;
+        if (holding) _motionHistoryValid = false;
 
         if (!holding) _holdLogged = false;
         else if (extrapolate && !_holdLogged && now - _lastHoldLogTime > 1f)

@@ -1,0 +1,42 @@
+{
+    "objectName": "wind chime",
+    "prompt": "A stylized 3D game asset for a cozy, unfinished apartment interior.\n\nVisual Style: charming, whimsical indie look; clean stylized silhouettes; soft muted colors, simple materials; slightly exaggerated, believable proportions; fitting a small dinosaur's living space.\n\nModel Requirements: only the requested object, no environment, floor, walls, background or props; whole object visible; clean coherent mesh, moderate detail, no thin/fragile geometry; appropriate proportions, recognizable construction; centered on geometric center, main axis on Y; textured, game-ready.\n\nObject: A set of small metal or bamboo tubes hung from a round wooden top, with a central clapper and a hanging string below.\nSize Reference: about 0.45 m tall, 0.15 m wide",
+    "normalizedId": "wind_chime",
+    "behavior": "Ignore",
+    "placementKind": "Rooftop",
+    "sizeClass": "Small",
+    "placement": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+    },
+    "yawDegrees": 90.0,
+    "size": {
+        "x": 0.550000011920929,
+        "y": 0.949999988079071,
+        "z": 0.550000011920929
+    },
+    "aiModel": "meshy-t2",
+    "targetPolycount": 4000,
+    "shouldRemesh": false,
+    "enableTexture": true,
+    "textureResolution": "2k",
+    "modelType": "smart-topology",
+    "textureModel": "meshy-6-lite",
+    "enablePbr": false,
+    "generationFingerprint": "v2|meshy-t2|4000|False|True|2k|b4b2c83be161a79c|mt=smart-topology|tm=meshy-6-lite|pbr=0",
+    "previewTaskId": "01a1fd13-ef1b-72fb-826d-c97472832d84",
+    "refineTaskId": "01a1fd14-246d-72ea-a0f9-9c7fae46a25f",
+    "styleId": "cozy-unfinished-apartment",
+    "styleVersion": 2,
+    "styleFingerprint": "b4b2c83be161a79c",
+    "promptTrimmed": false,
+    "promptTrimNote": "",
+    "glbBytes": 2686184,
+    "createdAtUtc": "2026-11-21T07:50:36.0169106Z",
+    "cacheOrigin": "generated-local",
+    "seededFromProjectMirrorAtUtc": "",
+    "mirrorSyncedAtUtc": "2026-11-21T07:50:36.0239797Z",
+    "mirrorBytes": 2686184,
+    "mirrorConflictNote": ""
+}

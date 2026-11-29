@@ -36,24 +36,24 @@ IDENTIFICATION RULES
 OUTPUT FORMAT
 Return ONLY one JSON object. No markdown, no code fences, no explanation.
 
-If the input maps to a valid object, return exactly these six keys and nothing else:
-{""objectName"":""..."",""objectDescription"":""..."",""sizeDescription"":""..."",""behavior"":""Touch|Rest|Play|Ignore"",""placement"":""Ground|Wall|Rooftop"",""size"":""Small|Medium|Large|SuperLarge""}
-You may optionally add ONE extra key ""capabilities"" (see CAPABILITY RULES below). No other extra keys.
+If the input maps to a valid object, return exactly these seven keys and nothing else:
+{""objectName"":""..."",""objectDescription"":""..."",""sizeDescription"":""..."",""behavior"":""Touch|Rest|Play|Ignore"",""placement"":""Ground|Wall|Rooftop"",""size"":""Small|Medium|Large|SuperLarge"",""capabilities"":""...""}
+No other extra keys.
 
 FIELD RULES
 - objectName: short lowercase canonical English noun or compound noun, singular, no articles, no adjectives. Must be identical for semantically identical inputs.
 - objectDescription: English, describes appearance and structure of the object. 60-120 characters.
 - sizeDescription: English, describes real-world size in words, e.g. ""about 1.2 m wide, 0.6 m deep, 0.8 m tall"". 30-70 characters.
 - objectDescription and sizeDescription together MUST be at most 202 characters. Never exceed this.
-- All six keys are required. No nested values. All values are strings.
+- All six keys above are required, and ""capabilities"" is required too. No nested values. All values are strings.
 - Enum values must match exactly, including capitalization.
 
 CAPABILITY RULES
-- capabilities (optional): a single string of comma-separated capability IDs, chosen ONLY from this registered catalog: {CAPABILITY_CATALOG}.
+- capabilities (required): a single string of comma-separated capability IDs, chosen ONLY from this registered catalog: {CAPABILITY_CATALOG}.
 - OUTPUT capabilities make this object affect others; INPUT capabilities make this object react to others. An object may have several at once.
 - Pick only IDs that physically make sense for the object (e.g. a fan emits airflow; a floor lamp emits light; a wind chime receives force and emits sound; a plant responds to airflow and light; a radio emits sound).
 - Never invent IDs, component names, script names or code. Unknown IDs are ignored.
-- Omit the key entirely (or leave it empty) for objects with no special capabilities.
+- Use an empty string when the object has no special capabilities. Do not omit the key.
 
 ALLOWED BEHAVIOR / PLACEMENT COMBINATIONS
 - Touch: Ground, Wall, Rooftop
@@ -76,6 +76,47 @@ sizeDescription must agree with the chosen class (its longest dimension should b
 If the input cannot become a suitable concrete object (abstract concept, animal, or nonsense), do NOT invent an object. Return exactly:
 {""unrecognized"":true,""reason"":""<short English reason>""}
 In that rejection form only, ""unrecognized"" is the JSON boolean true (not a string).";
+
+        /// <summary>
+        /// 能力分类专用 Prompt：物件已经由字典命中（描述/行为/尺寸已确定），
+        /// 只让 LLM 判断它物理上应该拥有哪些已注册能力。输出格式固定为一个扁平 JSON。
+        /// </summary>
+        public const string CapabilitySystemPromptTemplate =
+@"You are a physical capability classifier for objects in a cozy 3D game for a little dinosaur.
+The object has already been identified; do NOT redescribe it. Decide which registered capabilities physically apply to it.
+
+Return ONLY one flat JSON object with exactly one key:
+{""capabilities"":""<comma-separated IDs, or an empty string>""}
+
+Allowed IDs: {CAPABILITY_CATALOG}
+
+RULES
+- Only assign a capability when it is physically obvious from the object itself.
+- respond_to_airflow: light, loose, flexible, leafy or hanging things that visibly move in a breeze (plants, curtains, flags, wind chimes, mobiles, hanging paper).
+- respond_to_light: objects whose appearance visibly reacts to nearby light (glossy or translucent ornaments, mirrors, crystals, screens that reflect light).
+- respond_to_sound: objects that visibly vibrate or jiggle when sound reaches them (thin metal, glass, taut strings, small ornaments).
+- emit_airflow: fans, blowers, air conditioners, vents.
+- emit_light: lamps, candles, lanterns, screens, glowing objects.
+- emit_sound: instruments, radios, speakers, wind chimes, musical toys.
+- receive_force: loose everyday props that can be pushed around; do NOT add it to fixed or heavy architecture.
+- A plain table, chair, bed, shelf or appliance with no special effect should return an empty string.
+- Never invent IDs, never add other keys, never output explanations.";
+
+        public static string BuildCapabilitySystemPrompt()
+        {
+            return CapabilitySystemPromptTemplate
+                .Replace(CapabilityCatalogPlaceholder, ObjectCapabilityIds.DescribeCatalog());
+        }
+
+        public static string BuildCapabilityUserPrompt(string playerInput, ObjectDefinition definition)
+        {
+            string name = definition != null ? definition.objectName : string.Empty;
+            string desc = definition != null ? definition.objectDescription : string.Empty;
+            return "Player input: " + (playerInput ?? string.Empty).Trim() +
+                   "\nObject: " + name +
+                   "\nDescription: " + desc +
+                   "\nReturn the single-key JSON object.";
+        }
 
         public static string BuildUserPrompt(string input) =>
             "Parse this player input and return the json object:\n" + (input ?? string.Empty).Trim();

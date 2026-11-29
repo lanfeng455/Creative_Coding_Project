@@ -1,0 +1,42 @@
+{
+    "objectName": "piano",
+    "prompt": "A stylized 3D game asset for a cozy, unfinished apartment interior.\n\nVisual Style: charming, whimsical indie look; clean stylized silhouettes; soft muted colors, simple materials; slightly exaggerated, believable proportions; fitting a small dinosaur's living space.\n\nModel Requirements: only the requested object, no environment, floor, walls, background or props; whole object visible; clean coherent mesh, moderate detail, no thin/fragile geometry; appropriate proportions, recognizable construction; centered on geometric center, main axis on Y; textured, game-ready.\n\nObject: An upright toy piano with white and black keys, a hinged lid and short legs; colorful finish, low metallic, matte non-reflective toy-like style.\nSize Reference: about 1.5 m wide, 0.6 m deep, 1.1 m tall",
+    "normalizedId": "piano",
+    "behavior": "Play",
+    "placementKind": "Ground",
+    "sizeClass": "Large",
+    "placement": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+    },
+    "yawDegrees": 90.0,
+    "size": {
+        "x": 0.550000011920929,
+        "y": 0.949999988079071,
+        "z": 0.550000011920929
+    },
+    "aiModel": "meshy-t2",
+    "targetPolycount": 4000,
+    "shouldRemesh": false,
+    "enableTexture": true,
+    "textureResolution": "2k",
+    "modelType": "smart-topology",
+    "textureModel": "meshy-6-lite",
+    "enablePbr": false,
+    "generationFingerprint": "v2|meshy-t2|4000|False|True|2k|b4b2c83be161a79c|mt=smart-topology|tm=meshy-6-lite|pbr=0",
+    "previewTaskId": "01a22265-885f-75f4-80e7-91fee8c51138",
+    "refineTaskId": "01a22265-c46a-75a1-afc2-b70a80700db6",
+    "styleId": "cozy-unfinished-apartment",
+    "styleVersion": 2,
+    "styleFingerprint": "b4b2c83be161a79c",
+    "promptTrimmed": false,
+    "promptTrimNote": "",
+    "glbBytes": 2624596,
+    "createdAtUtc": "2026-11-28T13:45:53.8482268Z",
+    "cacheOrigin": "generated-local",
+    "seededFromProjectMirrorAtUtc": "",
+    "mirrorSyncedAtUtc": "2026-11-28T13:45:53.8868780Z",
+    "mirrorBytes": 2624596,
+    "mirrorConflictNote": ""
+}

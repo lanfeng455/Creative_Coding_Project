@@ -30,6 +30,12 @@ public class BasketHoop : MonoBehaviour
     public float assistFlightTime = 1.1f;
     [Tooltip("恐龙走到位后，停顿多久再弹射（秒）：给「计算角度」的表现留时间")]
     public float assistAimDelay = 0.8f;
+    [Tooltip("恐龙离球多近才允许辅助弹射（米，只看水平距离）：旧版不检查距离，球被凭空弹飞")]
+    public float assistReachX = 0.9f;
+    [Tooltip("恐龙走向球的超时（秒）：没在时限内走到球边就取消本次辅助，绝不远程弹射")]
+    public float assistTimeout = 3f;
+    [Tooltip("恐龙贴球站位偏移（米）：站在球侧面，不站球正上方")]
+    public float assistStandOffset = 0.75f;
     [Tooltip("球静止多久后让恐龙主动投一次（秒）：避免一开始没人把球抛起来，投入判定永远不触发")]
     public float idleThrowSeconds = 8f;
 
@@ -56,6 +62,8 @@ public class BasketHoop : MonoBehaviour
     public float helpFlightTime = 0.9f;
     [Tooltip("帮助顶球朝筐口方向的概率（0~1）：不保证进球")]
     [Range(0f, 1f)] public float helpAimChance = 0.65f;
+    [Tooltip("球还值得帮的最低弹跳峰值高度（米，含剩余上升高度）：恐龙赶到时球已停或峰值低于它，就改把球踢开")]
+    public float helpMinBounceHeight = 0.6f;
     [Tooltip("两次守门的最小间隔（秒）")]
     public float goaltendCooldown = 1.8f;
     [Tooltip("一次守门的等待超时（秒）：球没飞进守门带就作罢")]
@@ -101,6 +109,8 @@ public class BasketHoop : MonoBehaviour
     private bool _missArmed;
     private bool _assistPending;
     private float _assistAt;
+    private float _assistDeadline;
+    private BallFormController _assistBall;
     private float _celebrateUntil;
     private float _idleTimer;
     private B2BackgroundRain _rain;
@@ -109,11 +119,12 @@ public class BasketHoop : MonoBehaviour
 
     // —— 恐龙守门 ——
     private DinoCController _dino;
-    private int _playerLaunches;          // 玩家把球弹上上层的累计次数（进球清零）
+    private int _playerLaunches;          // 玩家把球弹上上层的累计次数（进球 / 球回下层时清零）
     private BallFormController _goaltendBall;
     private bool _goaltendHelp;           // 本次守门是「帮忙顶球」还是「拦截」
     private float _goaltendDeadline;
     private float _goaltendCd;
+    private readonly Dictionary<BallFormController, float> _lastLaunchCountAt = new Dictionary<BallFormController, float>();
 
     private Vector3 RimPosition => transform.TransformPoint(rimLocalOffset);
     private float RimY => RimPosition.y;
@@ -242,6 +253,9 @@ public class BasketHoop : MonoBehaviour
         foreach (var kv in _wasUpper)
             if (kv.Key == null) _staleUpper.Add(kv.Key);
         for (int i = 0; i < _staleUpper.Count; i++) _wasUpper.Remove(_staleUpper[i]);
+        foreach (var kv in _lastLaunchCountAt)
+            if (kv.Key == null) _staleUpper.Add(kv.Key);
+        for (int i = 0; i < _staleUpper.Count; i++) _lastLaunchCountAt.Remove(_staleUpper[i]);
 
         for (int i = 0; i < balls.Count; i++)
         {
@@ -252,8 +266,22 @@ public class BasketHoop : MonoBehaviour
             bool had = _wasUpper.TryGetValue(ball, out bool wasUpper);
             _wasUpper[ball] = upperNow;
 
+            // 球回到下层 = 这一轮「玩家上抛 → 上层停留」的尝试结束：
+            // 计数清零，恐龙下一轮重新从拦截守起（否则没进球就永远累积，之后每次顶球都直接帮忙）
+            if (had && wasUpper && !upperNow)
+            {
+                _playerLaunches = 0;
+                continue;
+            }
+
             if (!had || wasUpper || !upperNow) continue;
             if (ball.Velocity.y < playerLaunchUpSpeed) continue;
+
+            // 同球去抖：同一颗球短时间内的第二次上穿不重复计数（防物理边界的极端抖动）
+            if (_lastLaunchCountAt.TryGetValue(ball, out float lastAt) && Time.time - lastAt < 1f)
+                continue;
+
+            _lastLaunchCountAt[ball] = Time.time;
             OnPlayerLaunch(ball);
         }
 
@@ -269,10 +297,36 @@ public class BasketHoop : MonoBehaviour
             return;
         }
 
+        // 球已经掉回下层（顶起失败回落）→ 本次守门作废
+        if (!b.IsUpper)
+        {
+            _goaltendBall = null;
+            return;
+        }
+
         Vector3 bp = b.transform.position;
         Vector3 dp = _dino.transform.position;
+        // 距离只看水平：球物理是 2D 步进（Z 每帧写回 0），恐龙是 Sprite，Z 不参与计算
         float dx = Mathf.Abs(bp.x - dp.x);
         float headY = dp.y + goaltendReachHeight;
+
+        // 规则：恐龙只帮「玩家顶起后仍在有力弹跳」的球。
+        // 恐龙赶到球边时球已经停了 / 这次弹跳的峰值高度太低 → 不顶，
+        // 改回把球踢开（拍离筐口，之后由踩球机制送回下层），等玩家下次把球顶得够高再来帮。
+        if (dx <= goaltendReachX && !BallWorthHelping(b, bp))
+        {
+            _goaltendBall = null;
+            _goaltendCd = goaltendCooldown;
+            _playerLaunches = 0;   // 踢开 = 本轮结束，玩家重新顶球时恐龙从拦截重新守起
+
+            float away = Mathf.Sign(bp.x - RimX);
+            if (away == 0f) away = 1f;
+            b.Launch(new Vector2(away * blockKnockX, -Mathf.Abs(blockKnockDown)));
+            AudioManager.PlayAt(Sfx.BallKick, b.transform.position);
+            Debug.Log("[Basket] 球已不再有力弹跳（静止或峰值太低），恐龙改为把球踢开，" +
+                      "等玩家下次顶球再来帮");
+            return;
+        }
 
         // 贴身：球不在横向够得着的范围 → 边守门边朝球走（hold 刷新，球漂了目标也跟着更新）
         if (dx > goaltendReachX)
@@ -285,10 +339,22 @@ public class BasketHoop : MonoBehaviour
             _dino.ExternalHop(3.2f);
         }
 
-        // 结算：恐龙在空中 + 球进入身体范围 + 球还在上升 → 真的顶到了
+        // 结算：恐龙在空中 + 球进入身体范围 + 球仍值得帮（判定与转踢互补）
         bool inReach = dx <= goaltendReachX && bp.y >= dp.y + 0.1f && bp.y <= headY;
-        if (_dino.IsAirborne && inReach && b.Velocity.y > 0.5f)
+        if (_dino.IsAirborne && inReach && BallWorthHelping(b, bp))
             ApplyGoaltend(b);
+    }
+
+    /// <summary>球还值得帮：还在动（非静止），且这次弹跳的峰值高度（当前高度 + 剩余上升）达到门槛。</summary>
+    private bool BallWorthHelping(BallFormController b, Vector3 bp)
+    {
+        if (b.Velocity.sqrMagnitude < 0.04f) return false;   // 已停在上层地板
+
+        float floorY = b.world != null ? b.world.upperFloorY : 0f;
+        float rise = b.Velocity.y > 0f
+            ? b.Velocity.y * b.Velocity.y / (2f * Mathf.Max(0.1f, b.Gravity))
+            : 0f;
+        return bp.y - floorY + rise >= helpMinBounceHeight;
     }
 
     private void OnPlayerLaunch(BallFormController ball)
@@ -350,17 +416,97 @@ public class BasketHoop : MonoBehaviour
     {
         if (_assistPending) return;
 
-        _assistPending = true;
-        _assistAt = Time.time + assistAimDelay;
-
-        // 表现：恐龙靠近筐口、面向筐，做「计算角度」的停顿（真正弹射在 FireAssist）
+        // 恐龙正在过场 / 离场：不要抢它的行走目标
         var dino = FindObjectOfType<DinoCController>();
+        if (dino != null && dino.ExternalBusy) return;
+
+        // 没球不启动辅助
+        BallFormController target = NearestUpperBall();
+        if (target == null) return;
+
+        _assistPending = true;
+        _assistBall = target;
+        _assistAt = Time.time + assistAimDelay;
+        _assistDeadline = Time.time + Mathf.Max(assistAimDelay, assistTimeout);
+
+        // 表现：恐龙走向球旁边（站在球侧面，不站正上方），面向球。
+        // 旧版走的是「筐口左边 1.2 米」且不检查距离 → 恐龙还没到，球就被凭空弹飞。
         if (dino != null)
         {
-            dino.ExternalWalkTo(RimX - 1.2f, 1.5f);
-            dino.ExternalFace(RimX > dino.transform.position.x ? 1 : -1);
+            float ballX = target.transform.position.x;
+            float side = dino.transform.position.x <= ballX ? -1f : 1f;
+            dino.ExternalWalkTo(ballX + side * assistStandOffset, 0.8f);
+            dino.ExternalFace(ballX > dino.transform.position.x ? 1 : -1);
         }
         Debug.Log($"[Basket] {reason}");
+    }
+
+    private void CancelAssist()
+    {
+        _assistPending = false;
+        _assistBall = null;
+    }
+
+    private void FireAssist()
+    {
+        // 球失效 / 已不在上层 → 取消
+        if (_assistBall == null || !_assistBall.IsUpper)
+        {
+            CancelAssist();
+            return;
+        }
+
+        var dino = FindObjectOfType<DinoCController>();
+        BallFormController ball = _assistBall;
+        float ballX = ball.transform.position.x;
+        // 距离只看水平（球物理是 2D 步进，Z 每帧写回 0；恐龙是 Sprite，Z 不参与计算）
+        float dx = dino != null ? Mathf.Abs(dino.transform.position.x - ballX) : float.MaxValue;
+
+        // 硬规则：没贴到球绝不弹射
+        if (dx > assistReachX)
+        {
+            if (Time.time > _assistDeadline)
+            {
+                CancelAssist();
+                return;
+            }
+
+            // 还没到：继续朝球走，稍后再试（本帧不弹射）
+            if (dino != null)
+            {
+                float side = dino.transform.position.x <= ballX ? -1f : 1f;
+                dino.ExternalWalkTo(ballX + side * assistStandOffset, 0.5f);
+            }
+            _assistAt = Time.time + 0.3f;
+            return;
+        }
+
+        _assistPending = false;
+        _assistBall = null;
+
+        if (dino != null)
+        {
+            dino.ExternalFace(ballX > dino.transform.position.x ? 1 : -1);
+            if (!dino.IsAirborne) dino.ExternalHop(2.4f);
+        }
+
+        Vector2 from = ball.transform.position;
+        Vector2 target = new Vector2(RimX, RimY + 0.15f);
+        float t = Mathf.Max(0.3f, assistFlightTime);
+        Vector2 v = new Vector2(
+            (target.x - from.x) / t,
+            (target.y - from.y) / t + 0.5f * ball.Gravity * t);
+
+        // 不保证命中：按辅助概率决定是否加误差
+        bool accurate = Random.value <= assistChance;
+        if (!accurate)
+        {
+            v.x *= Random.Range(0.6f, 1.4f);
+            v.y *= Random.Range(0.85f, 1.15f);
+        }
+
+        ball.Launch(v);
+        Debug.Log($"[Basket] 辅助弹射：v=({v.x:F2}, {v.y:F2})，{(accurate ? "瞄准筐口" : "角度偏了（故意）")}");
     }
 
     private void Score(BallFormController ball)
@@ -400,43 +546,6 @@ public class BasketHoop : MonoBehaviour
 
         _misses = 0;
         BeginAssist("恐龙过来帮忙：计算角度…");
-    }
-
-    private void FireAssist()
-    {
-        _assistPending = false;
-
-        var ball = NearestUpperBall();
-        if (ball == null)
-        {
-            Debug.Log("[Basket] 辅助取消：上层没有可弹射的球");
-            return;
-        }
-
-        var dino = FindObjectOfType<DinoCController>();
-        if (dino != null)
-        {
-            dino.ExternalFace(ball.transform.position.x > dino.transform.position.x ? 1 : -1);
-            if (!dino.IsAirborne) dino.ExternalHop(2.4f);
-        }
-
-        Vector2 from = ball.transform.position;
-        Vector2 target = new Vector2(RimX, RimY + 0.15f);
-        float t = Mathf.Max(0.3f, assistFlightTime);
-        Vector2 v = new Vector2(
-            (target.x - from.x) / t,
-            (target.y - from.y) / t + 0.5f * ball.Gravity * t);
-
-        // 不保证命中：按辅助概率决定是否加误差
-        bool accurate = Random.value <= assistChance;
-        if (!accurate)
-        {
-            v.x *= Random.Range(0.6f, 1.4f);
-            v.y *= Random.Range(0.85f, 1.15f);
-        }
-
-        ball.Launch(v);
-        Debug.Log($"[Basket] 辅助弹射：v=({v.x:F2}, {v.y:F2})，{(accurate ? "瞄准筐口" : "角度偏了（故意）")}");
     }
 
     private BallFormController NearestUpperBall()

@@ -5,6 +5,7 @@
 using System.IO;
 using PrototypeC;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 public static class PrototypeCBehaviorPrefabMenu
@@ -104,6 +105,20 @@ public static class PrototypeCBehaviorPrefabMenu
         }
 
         EditorUtility.SetDirty(service);
+
+        // 只 SetDirty 不会写回磁盘：必须标记场景并保存，否则下次打开/进入 Play 又变回空表。
+        var scene = service.gameObject.scene;
+        if (scene.IsValid() && !string.IsNullOrEmpty(scene.path))
+        {
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[PrototypeC] 行为装配表已回填并保存场景：{scene.name}");
+        }
+        else
+        {
+            Debug.LogWarning("[PrototypeC] 行为装配表已回填，但当前场景没有磁盘路径，请手动保存场景");
+        }
+
         Debug.Log($"[PrototypeC] 行为装配表已回填：{filled} 格" +
                   (missing > 0 ? $"，仍有 {missing} 格没有预制件（运行时会用内置默认兜底并报错）" : "，九格齐全"));
     }

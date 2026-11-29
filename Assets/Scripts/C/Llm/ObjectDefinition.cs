@@ -27,6 +27,12 @@ namespace PrototypeC
         /// <summary>能力 ID（已按 ObjectCapabilityIds 规范化）；无能力时为空数组，不影响生成。</summary>
         public string[] capabilities = Array.Empty<string>();
 
+        /// <summary>
+        /// 能力是否已经做过判定（由 LLM 或人工配置给出）。即使结果为空也算已判定；
+        /// 字典命中但该标记为 false 时，解析器会补一次「能力分类」请求并写回字典。
+        /// </summary>
+        public bool capabilitiesDecided;
+
         public string Describe()
         {
             string cap = capabilities != null && capabilities.Length > 0
@@ -52,7 +58,7 @@ namespace PrototypeC
         public string error = string.Empty;
         public string rawText = string.Empty;
 
-        /// <summary>true = 结果来自物件字典（直接命中或字典纠错），本次没有消耗 LLM 请求。</summary>
+        /// <summary>true = 描述与行为来自物件字典；能力可能额外消耗了一次「能力分类」小请求。</summary>
         public bool fromDictionary;
 
         public bool IsSuccess => status == ObjectParseStatus.Ok;
@@ -213,19 +219,40 @@ namespace PrototypeC
                 placement = placement,
                 size = size,
                 capabilities = ParseCapabilities(values),
+                // 只有 LLM 明确写出 capabilities 字段（哪怕是空串）才算「已判定」；
+                // 完全没写 = 还没考虑过能力，交给解析器补一次轻量判定。
+                capabilitiesDecided = values.ContainsKey(CapabilitiesKey),
             };
 
             return result;
         }
 
         /// <summary>
-        /// 解析可选 capabilities 字段：逗号 / 分号 / 顿号 / 空格分隔的 ID 串。
-        /// 未注册的 ID 只告警忽略（不让物件失败）；通过 ObjectCapabilityIds 规范化并去重。
+        /// 能力分类通道的响应校验：只接受 {"capabilities":"id1,id2"}（空串 = 明确没有能力）。
+        /// 与主 Schema 一样走 FlatJson 的严格解析，但只允许 capabilities 一个字段。
         /// </summary>
-        private static string[] ParseCapabilities(Dictionary<string, string> values)
+        public static bool TryValidateCapabilityResponse(string rawText, out string[] capabilities, out string error)
         {
-            if (!values.TryGetValue(CapabilitiesKey, out string raw) || string.IsNullOrWhiteSpace(raw))
-                return Array.Empty<string>();
+            capabilities = Array.Empty<string>();
+            error = null;
+
+            if (!FlatJson.TryExtractObject(rawText, out string json, out error)) return false;
+            if (!FlatJson.TryParseFlatObject(json, out Dictionary<string, string> values, out error)) return false;
+
+            if (values.Count != 1 || !values.ContainsKey(CapabilitiesKey))
+            {
+                error = "能力响应必须只包含 capabilities 一个字段";
+                return false;
+            }
+
+            capabilities = ParseCapabilityList(values[CapabilitiesKey]);
+            return true;
+        }
+
+        /// <summary>把逗号 / 分号 / 顿号 / 空格分隔的能力串规范化、去重；未知 ID 只告警忽略。</summary>
+        public static string[] ParseCapabilityList(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
 
             var accepted = new List<string>();
             string[] tokens = raw.Split(new[] { ',', ';', '、', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
@@ -242,6 +269,16 @@ namespace PrototypeC
             }
 
             return accepted.Count > 0 ? accepted.ToArray() : Array.Empty<string>();
+        }
+
+        /// <summary>
+        /// 解析可选 capabilities 字段：逗号 / 分号 / 顿号 / 空格分隔的 ID 串。
+        /// 未注册的 ID 只告警忽略（不让物件失败）；通过 ObjectCapabilityIds 规范化并去重。
+        /// </summary>
+        private static string[] ParseCapabilities(Dictionary<string, string> values)
+        {
+            if (!values.TryGetValue(CapabilitiesKey, out string raw)) return Array.Empty<string>();
+            return ParseCapabilityList(raw);
         }
 
         /// <summary>Touch → 全部；Rest → 仅 Ground；Play → Ground/Wall；Ignore → 全部。判定统一走 BehaviorCells，避免和装配表两套表。</summary>

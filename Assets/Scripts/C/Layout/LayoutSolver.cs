@@ -49,6 +49,11 @@ namespace PrototypeC
         [Tooltip("按物件 id 覆盖朝向（度，绕 Y）。命中时优先于落点推导、也优先于 LLM 的 facing；挂墙仍由 ObjectModelService 的 overrideWallYaw 决定")]
         public List<YawOverride> yawOverrides = new List<YawOverride>();
 
+        [Header("③-B 正视图优先")]
+        [Tooltip("地面物件的正视图（局部 X）比侧视图（局部 Z）宽这么多倍时，强制朝相机（yaw 180）展示正面；" +
+                 "吉他/画板这类很扁的物件不会再按落点侧着放。0 = 关闭")]
+        public float frontViewRatio = 1.8f;
+
         /// <summary>按 id 覆盖朝向：命中时直接用 yawDegrees，忽略「按落点推导」。</summary>
         [System.Serializable]
         public class YawOverride
@@ -556,17 +561,17 @@ namespace PrototypeC
             Vector3 size, RoomRegion primary, RoomWall wall, float forcedWallYaw,
             out float yaw, out string facing, out float halfWidth, out string reason)
         {
-            yaw = ResolveYaw(spec, intent, band, x, primary, wall, forcedWallYaw, out facing);
+            yaw = ResolveYaw(spec, intent, band, x, primary, wall, forcedWallYaw, size, out facing);
             RotatedExtents(size, yaw, out halfWidth, out _);
             return TryAccept(band, ignoreId, x, halfWidth, wall, out reason);
         }
 
         /// <summary>
-        /// 朝向解析顺序：挂墙固定朝向 → 按 id 覆盖表 → 按最终落点贴最近的侧墙
+        /// 朝向解析顺序：挂墙固定朝向 → 按 id 覆盖表 → 扁物件正视优先 → 按最终落点贴最近的侧墙
         /// （更近左墙朝右 +90、更近右墙朝左 -90；正好等距时优先采纳 LLM 的同侧 facing，否则贴右墙 -90）。
         /// </summary>
         private float ResolveYaw(ObjectSpec spec, LayoutIntent intent, RoomBand band, float x,
-            RoomRegion primary, RoomWall wall, float forcedWallYaw, out string facing)
+            RoomRegion primary, RoomWall wall, float forcedWallYaw, Vector3 size, out string facing)
         {
             if (band == RoomBand.Wall)
             {
@@ -581,6 +586,14 @@ namespace PrototypeC
             {
                 facing = FacingFromYaw(overrideYaw);
                 return overrideYaw;
+            }
+
+            // 正视图明显宽于侧视图（吉他、画板、镜子这类扁物件）：朝相机展示正面，
+            // 不要按落点侧着放——侧视时只剩一条窄边，几乎认不出是什么。
+            if (frontViewRatio > 0.01f && size.x > size.z * frontViewRatio)
+            {
+                facing = Facings.TowardCamera;
+                return 180f;
             }
 
             float xMin = 0f;

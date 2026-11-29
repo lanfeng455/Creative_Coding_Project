@@ -42,6 +42,10 @@ public enum Sfx
 
     // —— 物件能力库（Prototype C）——
     ObjectChime,    // 能力物件被敲 / 碰撞（风铃等 emit_sound）
+
+    // —— Bonus Time ——
+    Cheering,       // 进球欢呼
+    Success,        // 奖励成功提示
 }
 
 /// <summary>背景音乐槽位。和 Sfx 一样在 Inspector 里拖 clip，代码只引用枚举。

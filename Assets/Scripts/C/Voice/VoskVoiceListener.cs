@@ -63,6 +63,9 @@ namespace PrototypeC
         /// <summary>识别到的词（已转大写；字母同音会转成单个字母）。</summary>
         public event Action<string> WordRecognized;
 
+        /// <summary>整句识别文本（未拆词）。词汇匹配模块用它提取候选词。</summary>
+        public event Action<string> TranscriptRecognized;
+
         private Model _model;
         private VoskRecognizer _recognizer;
         private AudioClip _clip;
@@ -418,6 +421,9 @@ namespace PrototypeC
 
             _lastEmitTime = Time.time;
 
+            // 整句交给词汇匹配模块（WordProbabilitySystem）
+            TranscriptRecognized?.Invoke(text);
+
             // 逐字母拼读："T O Y" → 合成一个 TOY 聚焦
             bool allSingleLetters = words.Length > 1;
             foreach (string w in words)
@@ -454,7 +460,8 @@ namespace PrototypeC
 
             Debug.Log($"[Vosk] 识别 → {word}");
             WordRecognized?.Invoke(word);
-            if (scheduler != null) scheduler.VoiceFocusWord(word);
+            // 装有词汇概率系统时由它按词典权重调整；没有时保留旧的整词聚焦行为
+            if (scheduler != null && !WordProbabilitySystem.HasActiveInstance) scheduler.VoiceFocusWord(word);
         }
 
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]

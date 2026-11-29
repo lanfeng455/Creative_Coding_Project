@@ -66,6 +66,7 @@
     <Compile Include="Assets\Scripts\C\Rendering\ToonMaterials.cs" />
     <Compile Include="Assets\ThirdParty\Whisper\Runtime\Utils\FileUtils.cs" />
     <Compile Include="Assets\Scripts\Eco\ThreatGlyphs.cs" />
+    <Compile Include="Assets\Scripts\C\Words\LocalWordDictionary.cs" />
     <Compile Include="Assets\Scripts\C\Play\BubbleReward.cs" />
     <Compile Include="Assets\Scripts\C\Llm\ObjectSpecFactory.cs" />
     <Compile Include="Assets\Scripts\C\Layout\LayoutTypes.cs" />
@@ -75,6 +76,7 @@
     <Compile Include="Assets\VFX\PrototypeB2\LetterSpark\B2LetterSpark.cs" />
     <Compile Include="Assets\Enemies\Wind\Scripts\WindEncounter.cs" />
     <Compile Include="Assets\Scripts\B1\TypeWriterB1.cs" />
+    <Compile Include="Assets\Scripts\C\Words\LetterProbabilityModifier.cs" />
     <Compile Include="Assets\Scripts\C\Rendering\ToonMaterialGenerator.cs" />
     <Compile Include="Assets\VFX\PrototypeB2\RoomLanding\B2RoomLanding.cs" />
     <Compile Include="Assets\Scripts\B1\B1LayerConfig.cs" />
@@ -111,6 +113,7 @@
     <Compile Include="Assets\Scripts\B1\PhysicsLetter.cs" />
     <Compile Include="Assets\ThirdParty\Vosk\Vosk.cs" />
     <Compile Include="Assets\Scripts\C\PrototypeCStage.cs" />
+    <Compile Include="Assets\Scripts\C\Words\WordProbabilitySystem.cs" />
     <Compile Include="Assets\ThirdParty\Whisper\Runtime\Utils\AudioUtils.cs" />
     <Compile Include="Assets\Scripts\C\Llm\LlmObjectPrompt.cs" />
     <Compile Include="Assets\Scripts\C\Play\FingertipChoiceButton.cs" />
@@ -134,6 +137,7 @@
     <Compile Include="Assets\Enemies\Boss\Scripts\RiftbarkEncounter.cs" />
     <Compile Include="Assets\Scripts\C\Voice\VoskVoiceListener.cs" />
     <Compile Include="Assets\Tutorial\FirstStone\FirstStonePrompts.cs" />
+    <Compile Include="Assets\Scripts\C\Behaviors\ObjectSoundFeedback.cs" />
     <Compile Include="Assets\Scripts\C\MeshGenerationPlaceholder.cs" />
     <Compile Include="Assets\Scripts\Audio\AudioManager.cs" />
     <Compile Include="Assets\Scripts\C\DinoCController.cs" />
@@ -168,11 +172,13 @@
     <Compile Include="Assets\Scripts\C\Capabilities\AirflowEmitter.cs" />
     <Compile Include="Assets\DinoModel\Scripts\DinoTaskVisual.cs" />
     <Compile Include="Assets\ThirdParty\Whisper\Runtime\Utils\LogUtils.cs" />
+    <Compile Include="Assets\Scripts\C\Behaviors\DinoPushLimiter.cs" />
     <Compile Include="Assets\Scripts\B1\DinoAgentB1.cs" />
     <Compile Include="Assets\ThirdParty\Whisper\Runtime\WhisperResult.cs" />
     <Compile Include="Assets\ThirdParty\Vosk\Model.cs" />
     <Compile Include="Assets\ThirdParty\Whisper\Runtime\Native\WhisperNative.cs" />
     <Compile Include="Assets\Scripts\Dino\WateringCan.cs" />
+    <Compile Include="Assets\Scripts\C\Words\WordMatcher.cs" />
     <None Include="Packages\com.github.homuler.mediapipe\PackageResources\Shaders\OverlayMask.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMPro.cginc" />
     <None Include="Assets\Enemies\Wind\VFX\LICENSE.txt" />
@@ -222,6 +228,7 @@
     <None Include="Assets\TextMesh Pro\Fonts\LiberationSans - OFL.txt" />
     <None Include="Packages\com.github.homuler.mediapipe\PackageResources\MediaPipe\ssdlite_object_detection_labelmap.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile.shader" />
+    <None Include="Assets\StreamingAssets\PINOSAUR\word_list.txt" />
     <None Include="Assets\TextMesh Pro\Sprites\EmojiOne.json" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_Sprite.shader" />
     <Reference Include="UnityEngine">

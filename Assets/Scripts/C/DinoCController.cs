@@ -53,8 +53,12 @@ namespace PrototypeC
         public float walkSpeed = 2.2f;
         public float wanderIntervalMin = 2f;
         public float wanderIntervalMax = 5f;
-        public float restDurationMin = 4f;
-        public float restDurationMax = 9f;
+        public float restDurationMin = 3f;
+        public float restDurationMax = 8f;
+        [Tooltip("单次休息的硬性上限（秒），防止 Inspector 旧值或随机值把一次休息拖太长")]
+        public float restMaxDuration = 10f;
+        [Tooltip("空地休息：每次漫步到站后的入睡概率（0~1）。过高会「随地大小睡」——醒来走两步又躺下")]
+        [Range(0f, 1f)] public float restOnArriveChance = 0.25f;
         public Vector2 moodInterval = new Vector2(6f, 14f);
         public float wanderWeight = 5f;
         public float restWeight = 2f;
@@ -76,9 +80,13 @@ namespace PrototypeC
         // —— 视觉 ——
         public float hopForce = 1.2f;
         public float squashAmount = 0.12f;
-        public float restLieAngle = 90f;
+        [Tooltip("躺下时的 Y 压缩比例（0.5 = 压到一半高度，蜷缩感）。0 = 不压，仅靠图标表示睡眠")]
+        [Range(0f, 0.8f)] public float restLieSquash = 0.5f;
+        [Tooltip("躺下时身体横向展宽比例（0.18 = 宽 18%），配合压缩更像蜷缩成一团")]
+        [Range(0f, 0.5f)] public float restLieWiden = 0.18f;
         public float restLieDuration = 0.55f;
-        public float restLieLift = 0.35f;
+        [Tooltip("躺下贴地微调（精灵 pivot 在底部时保持 0 即可，脚底不会离地）")]
+        public float restLieLift = 0f;
         public float restJumpMultiplier = 2.2f;
         public float restBedYOffset = 0.02f;
         public float restBedApproachPadding = 0.08f;
@@ -98,9 +106,9 @@ namespace PrototypeC
         [Tooltip("互动耗精力（/秒），玩耍蹦跳更累")]
         public float energyDrainInteract = 0.022f;
         [Tooltip("躺着没睡着的恢复（/秒）")]
-        public float energyRecoverLying = 0.030f;
-        [Tooltip("睡着后的恢复（/秒）")]
-        public float energyRecoverAsleep = 0.065f;
+        public float energyRecoverLying = 0.05f;
+        [Tooltip("睡着后的恢复（/秒）。0.16 ≈ 睡 5 秒左右回满，睡饱自动提前醒")]
+        public float energyRecoverAsleep = 0.16f;
         [Tooltip("低于这个值显示疲惫图标，并提高休息倾向")]
         [Range(0f, 1f)] public float tiredThreshold = 0.30f;
         [Tooltip("睡到这个值自然醒")]
@@ -226,6 +234,8 @@ namespace PrototypeC
         private bool _pushPraised;
         private int _playHopsLeft;
         private float _playHopTimer;
+        private ObjectSoundFeedback _interactSound;
+        private bool _soundEngaged;
 
         private float _restBedTopY;
         private bool _restOnBed;
@@ -234,6 +244,7 @@ namespace PrototypeC
         private float _externalTargetX, _externalHoldUntil, _externalHopCd;
         private bool _externalFreeMove;   // 奖励过场用：允许走到活动范围外（走出画面 / 从画面外回来）
         private bool _externalLocked;     // 脚本接管期间冻结自主决策（不会躺下休息 / 互动 / 被新物件打断）
+        private bool _leavingScreen;      // 奖励过场离场中：拒绝一切外部改目标，确保一定走到画面外再隐藏
         private Coroutine _externalRoutine;
 
         // —— 本轮新增：状态图标 / 精力 / 兴趣记忆 ——
@@ -370,14 +381,14 @@ namespace PrototypeC
 
         /// <summary>
         /// 躺下动画：Resting 且贴地 → 躺平进度奔 1；其余状态平滑爬起。
-        /// 旋转在 ApplyVisual 应用；地面高度按进度抬升（ApplyMotion）。
+        /// 躺平 = 压缩 Y 轴（在 ApplyVisual 应用）；不旋转，避免经常躺不到正常位置。
         /// </summary>
         private void UpdateLieBlend(float dt)
         {
-            // 贴地判定必须带上躺下的抬升量，否则会出现「抬起→判定离地→爬起→落地→又躺」的抽搐循环
+            // 贴地判定必须带上躺下的抬升量，否则会出现「压低→判定离地→爬起→落地→又躺」的抽搐循环
             float lieGroundY = _restOnBed ? _restBedTopY + restBedYOffset : GroundYAtX(transform.position.x);
             bool grounded = transform.position.y <= lieGroundY + restLieLift * _lieEase + 0.01f && _vy <= 0.01f;
-            bool wantLie = restLieAngle > 1f && _state == CState.Resting && grounded;
+            bool wantLie = restLieSquash > 0.01f && _state == CState.Resting && grounded;
             _lieT = Mathf.MoveTowards(_lieT, wantLie ? 1f : 0f, dt / Mathf.Max(0.05f, restLieDuration));
             _lieEase = _lieT * _lieT * (3f - 2f * _lieT);
         }
@@ -451,8 +462,8 @@ namespace PrototypeC
                 // 玩腻：互动过很多次又没形成喜欢 → 放弃探索
                 if (!liked && mem.interactions >= boredAfterInteractions) continue;
 
-                // 刚玩过、又不算特别喜欢 → 一段时间内不重复
-                if (!liked && item.id == _lastItemId && Time.time - _lastInteractEndTime < sameItemRetryDelay) continue;
+                // 刚玩过的物件一段时间内不重复（含喜欢的床）：否则会粘在床上连环休息好几分钟
+                if (item.id == _lastItemId && Time.time - _lastInteractEndTime < sameItemRetryDelay) continue;
 
                 float score = 1f / (1f + distance)
                     * (1f + mem.affinity * 0.8f)
@@ -482,6 +493,8 @@ namespace PrototypeC
         private void OnItemSettled(PlacedItem item)
         {
             if (!newItemResponse) return;
+            // 过场接管 / 正在离场：不响应新物件，也不冒「!」，避免看起来被别的东西吸引
+            if (_externalLocked || _leavingScreen) return;
             if (!ItemReachable(item)) return;
             if (_interactItem != null && _interactItem.id == item.id) return;
 
@@ -519,14 +532,19 @@ namespace PrototypeC
         /// <summary>进入物件互动：按 behavior 设定时长与动作（分派见 UpdateInteracting）。</summary>
         private void EnterItemInteraction(PlacedItem item, bool fromNotification)
         {
+            // 从床面休息中被新物件打断时，必须先清床面标志，否则会悬浮在桌面高度上互动
+            ClearRestBed();
+
             if (item == null || item.instance == null)
             {
                 EnterWander();
                 return;
             }
 
+            ClearInteractSound();
             _interactItem = item;
             _interactTarget = item.instance.transform;
+            _interactSound = item.instance.GetComponent<ObjectSoundFeedback>();
             _state = CState.Interacting;
             _timer = 0f;
             _interactStartedAt = Time.time;
@@ -675,7 +693,7 @@ namespace PrototypeC
                 _interactTarget = null;
                 _state = CState.Resting;
                 _timer = 0f;
-                _stateDur = Random.Range(restDurationMin, restDurationMax);
+                _stateDur = RestDuration();
                 _restCooldown = Random.Range(12f, 26f);
                 Debug.Log($"[DinoC] Rest：已落到 {name} 顶面开始休息（停留 {_stateDur:0} 秒）");
                 return;
@@ -694,6 +712,13 @@ namespace PrototypeC
             Face(targetX >= transform.position.x ? 1 : -1);
 
             if (Mathf.Abs(transform.position.x - standX) > 0.3f) return;
+
+            // 走到乐器旁：交给声音反馈组件按随机间隔自动发声，并播放弹弹动画
+            if (!_soundEngaged && _interactSound != null)
+            {
+                _soundEngaged = true;
+                _interactSound.BeginPlayFeedback(Mathf.Max(1f, _stateDur - _timer));
+            }
 
             _playHopTimer -= Time.deltaTime;
             if (_playHopTimer <= 0f && _playHopsLeft > 0)
@@ -751,6 +776,7 @@ namespace PrototypeC
             _interactCooldown = Random.Range(
                 Mathf.Min(interactCooldown.x, interactCooldown.y),
                 Mathf.Max(interactCooldown.x, interactCooldown.y));
+            ClearInteractSound();
             _interactItem = null;
             _interactTarget = null;
 
@@ -764,6 +790,25 @@ namespace PrototypeC
             _timer = 0f;
             _stateDur = Random.Range(wanderIntervalMin, wanderIntervalMax);
             PickWanderTarget();
+        }
+
+        /// <summary>离开床/桌面时必须调用：清掉「站在床面」标志并给一个下落初速。
+        /// 之前只有自然睡醒会清；Resting 中途被打断（新物件响应 / 外部过场接管）时
+        /// 标志泄漏，FootY 永远停在桌面高度 → 恐龙走路全程悬浮在空中。
+        /// </summary>
+        private void ClearRestBed()
+        {
+            if (!_restOnBed) return;
+            _restOnBed = false;
+            _vy = -1.5f;
+        }
+
+        /// <summary>放弃当前互动目标时，一并停掉物件的循环发声。</summary>
+        private void ClearInteractSound()
+        {
+            _interactSound?.EndPlayFeedback();
+            _interactSound = null;
+            _soundEngaged = false;
         }
 
         private void UpdateWandering()
@@ -788,7 +833,7 @@ namespace PrototypeC
 
             if (arrived || _timer > _stateDur)
             {
-                if (_restCooldown <= 0f && Random.value < 0.5f)
+                if (_restCooldown <= 0f && Random.value < restOnArriveChance)
                 {
                     EnterResting();
                     return;
@@ -803,8 +848,16 @@ namespace PrototypeC
         {
             _state = CState.Resting;
             _timer = 0f;
-            _stateDur = Random.Range(restDurationMin, restDurationMax);
+            _stateDur = RestDuration();
             _restCooldown = Random.Range(12f, 26f);
+        }
+
+        /// <summary>单次休息时长：随机区间 + restMaxDuration 硬上限（防 Inspector 旧值拖长）。</summary>
+        private float RestDuration()
+        {
+            float lo = Mathf.Max(1f, Mathf.Min(restDurationMin, restDurationMax));
+            float hi = Mathf.Max(lo, Mathf.Max(restDurationMin, restDurationMax));
+            return Mathf.Min(Random.Range(lo, hi), Mathf.Max(1f, restMaxDuration));
         }
 
         private void UpdateResting()
@@ -819,8 +872,7 @@ namespace PrototypeC
             if (_restOnBed)
             {
                 // 从床面起来：清床面标志 → groundY 变回地面 → 自由下落回地面
-                _restOnBed = false;
-                _vy = -1.5f;
+                ClearRestBed();
                 Debug.Log("[DinoC] Rest：从床上起来，掉落回地面");
             }
             EnterWander();
@@ -840,7 +892,7 @@ namespace PrototypeC
             float lo = _externalFreeMove ? -999f : ClampLo;
             float hi = _externalFreeMove ? 999f : ClampHi;
 
-            float speed = _state == CState.Resting ? 0f : walkSpeed;
+            float speed = _state == CState.Resting ? 0f : walkSpeed * (_leavingScreen ? 1.6f : 1f);
 
             float dx = _desiredX - p.x;
             if (speed > 0f && Mathf.Abs(dx) > 0.05f)
@@ -883,7 +935,7 @@ namespace PrototypeC
 
             _vy -= 9.8f * dt;
             p.y += _vy * dt;
-            // 躺下时地面按动画进度抬升，避免身体中线半埋进地板
+            // 躺下压缩后脚底 pivot 不动，正常贴地即可；restLieLift 仅作微调（默认 0）
             float floorY = FootY + restLieLift * _lieEase;
             if (p.y <= floorY) { p.y = floorY; _vy = 0f; }
             transform.position = p;
@@ -917,13 +969,15 @@ namespace PrototypeC
             _visualY = Mathf.Lerp(_visualY, target, grounded ? 0.3f : 0.15f);
 
             int face = Mathf.Sign(transform.localScale.x) < 0f ? -1 : 1;
+            // 躺下 = 压缩 Y 轴蜷缩（可轻微展宽），脚底 pivot 保持贴地；不旋转。
+            // _lieEase 归零后 lieSquashY/lieWidenX 回到 1，恢复场景原始比例。
+            float lieSquashY = 1f - Mathf.Clamp01(restLieSquash) * _lieEase;
+            float lieWidenX = 1f + Mathf.Max(0f, restLieWiden) * _lieEase;
             transform.localScale = new Vector3(
-                _baseScale.x / Mathf.Max(_visualY, 0.6f) * face,
-                _baseScale.y * _visualY, _baseScale.z);
-            // 休息时绕脚底旋转躺平；_lieEase 归零后恢复场景原始旋转。
-            // 旋转方向 +face：头朝上坡躺（原来的 -face 会让头扎向地面，看起来像反着躺）
-            transform.localRotation = Quaternion.Euler(
-                0f, 0f, _baseLocalRotation.eulerAngles.z + face * restLieAngle * _lieEase);
+                _baseScale.x / Mathf.Max(_visualY, 0.6f) * face * lieWidenX,
+                _baseScale.y * _visualY * lieSquashY, _baseScale.z);
+            // 始终保持场景原始旋转（旧版躺下会绕脚底转 90°，经常停不到正常位置，已移除）
+            transform.localRotation = _baseLocalRotation;
         }
 
         // —— 外部驱动（踩球 / 篮筐辅助；不改本控制器的自主规则）——
@@ -941,6 +995,9 @@ namespace PrototypeC
 
             if (locked)
             {
+                // 过场接管同样可能打断床面休息：先清标志，避免悬浮
+                ClearRestBed();
+                ClearInteractSound();
                 _interactItem = null;
                 _interactTarget = null;
                 _pendingNewItem = null;
@@ -955,6 +1012,7 @@ namespace PrototypeC
             }
             else
             {
+                _leavingScreen = false;
                 _externalHoldUntil = 0f;
                 _timer = 0f;
                 _stateDur = Random.Range(wanderIntervalMin, wanderIntervalMax);
@@ -971,7 +1029,13 @@ namespace PrototypeC
         /// <summary>外部让恐龙走向某个 x（holdSeconds 秒内不会被随机漫步覆盖）。</summary>
         public void ExternalWalkTo(float x, float holdSeconds = 2.5f)
         {
+            // 离场过程中不接受任何外部改目标（球 / 助攻 / 其它玩法都可能在这里抢方向）
+            if (_leavingScreen) return;
+
             // 外部玩法优先于物件互动：清掉互动目标再接管；短暂图标一并收起（持续图标保留）
+            // 若正站在床/桌面上，先清标志，避免被外部目标带走后悬浮在空中
+            ClearRestBed();
+            ClearInteractSound();
             _interactItem = null;
             _interactTarget = null;
             _pendingNewItem = null;
@@ -992,12 +1056,14 @@ namespace PrototypeC
         /// <summary>外部让恐龙转向：dir &gt; 0 朝右，dir &lt; 0 朝左。</summary>
         public void ExternalFace(int dir)
         {
+            if (_leavingScreen) return;
             if (dir != 0) Face(dir > 0 ? 1 : -1);
         }
 
         /// <summary>外部让恐龙跳一下（贴地才生效，0.5 秒冷却）。multiplier 相对 hopForce。</summary>
         public void ExternalHop(float multiplier = 3f)
         {
+            if (_leavingScreen) return;
             if (Time.time < _externalHopCd) return;
             if (transform.position.y > FootY + 0.02f) return;
             _vy = hopForce * Mathf.Max(0.5f, multiplier);
@@ -1017,8 +1083,11 @@ namespace PrototypeC
 
         private System.Collections.IEnumerator LeaveScreenRoutine(int dir, float padding, System.Action onDone)
         {
+            _leavingScreen = true;
             _externalFreeMove = true;
             _externalLocked = true;
+            ClearRestBed();
+            ClearInteractSound();
             _interactItem = null;
             _interactTarget = null;
             _pendingNewItem = null;
@@ -1036,14 +1105,27 @@ namespace PrototypeC
             _stateDur = 999f;
             Face(dir);
 
-            float deadline = Time.time + 12f;
+            float startDistance = Mathf.Abs(targetX - transform.position.x);
+            float maxSeconds = Mathf.Clamp(
+                startDistance / Mathf.Max(0.2f, walkSpeed * 1.6f) + 2f, 3f, 20f);
+            float deadline = Time.time + maxSeconds;
             while (gameObject.activeSelf
                    && Mathf.Abs(transform.position.x - targetX) > 0.35f
                    && Time.time < deadline)
                 yield return null;
 
+            // 极端情况（被挡住 / 走路速度被场景改得很低）：直接补到画面外，绝不半路消失
+            if (gameObject.activeSelf && Mathf.Abs(transform.position.x - targetX) > 0.35f)
+            {
+                var pos = transform.position;
+                pos.x = targetX;
+                transform.position = pos;
+                Debug.LogWarning("[DinoC] 奖励过场：离场超时，已直接移到画面外");
+            }
+
             statusIcon?.HidePersistent();
 
+            _leavingScreen = false;
             _externalFreeMove = false;
             _externalHoldUntil = 0f;
             _externalRoutine = null;
@@ -1072,7 +1154,9 @@ namespace PrototypeC
             p.x = side * (halfW + Mathf.Max(0.2f, padding));
             p.y = GroundYAtX(p.x);
             transform.position = p;
+            ClearRestBed();
 
+            _leavingScreen = false;
             _externalFreeMove = true;
             _externalTargetX = targetX;
             _externalHoldUntil = Time.time + 999f;

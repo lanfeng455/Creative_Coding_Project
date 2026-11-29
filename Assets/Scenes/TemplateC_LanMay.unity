@@ -1168,6 +1168,9 @@ MonoBehaviour:
   assistChance: 0.65
   assistFlightTime: 1.1
   assistAimDelay: 0.8
+  assistReachX: 0.9
+  assistTimeout: 3
+  assistStandOffset: 0.75
   idleThrowSeconds: 8
   goaltendEnabled: 1
   playerLaunchUpSpeed: 3
@@ -1180,6 +1183,7 @@ MonoBehaviour:
   blockKnockDown: 2.5
   helpFlightTime: 0.9
   helpAimChance: 0.65
+  helpMinBounceHeight: 0.6
   goaltendCooldown: 1.8
   goaltendTimeout: 1.6
   bubbleReward: {fileID: 0}
@@ -1521,6 +1525,9 @@ MonoBehaviour:
   assistChance: 0.65
   assistFlightTime: 1.1
   assistAimDelay: 0.8
+  assistReachX: 0.9
+  assistTimeout: 3
+  assistStandOffset: 0.75
   idleThrowSeconds: 8
   goaltendEnabled: 1
   playerLaunchUpSpeed: 3
@@ -1533,6 +1540,7 @@ MonoBehaviour:
   blockKnockDown: 2.5
   helpFlightTime: 0.9
   helpAimChance: 0.65
+  helpMinBounceHeight: 0.6
   goaltendCooldown: 1.8
   goaltendTimeout: 1.6
   bubbleReward: {fileID: 0}
@@ -2445,6 +2453,7 @@ MonoBehaviour:
   predictDuringGrace: 1
   maxPredictSpeedPx: 3500
   fastMotionSpeedPx: 2000
+  motionResetGapSeconds: 0.2
   rayVisualEnabled: 1
 --- !u!4 &809319410
 Transform:
@@ -4089,31 +4098,31 @@ MonoBehaviour:
     slots:
     - behavior: 0
       placement: 0
-      prefab: {fileID: 0}
+      prefab: {fileID: 1720551245180084094, guid: b6a36142ab025c64f8a52fc54a4f997c, type: 3}
     - behavior: 0
       placement: 1
-      prefab: {fileID: 0}
+      prefab: {fileID: 1115516994053734606, guid: db649278101b7e647bff45d2173e9e6b, type: 3}
     - behavior: 0
       placement: 2
-      prefab: {fileID: 0}
+      prefab: {fileID: 7289514796832093611, guid: da682a46f40d23c4c951e344c211b390, type: 3}
     - behavior: 1
       placement: 0
-      prefab: {fileID: 0}
+      prefab: {fileID: 1871264453553926705, guid: 3782ffe537b27c1409a1c4b714b6897c, type: 3}
     - behavior: 2
       placement: 0
-      prefab: {fileID: 0}
+      prefab: {fileID: 6975686176918353619, guid: f53af919a759e954f978259eb2af9119, type: 3}
     - behavior: 2
       placement: 1
-      prefab: {fileID: 0}
+      prefab: {fileID: 8328506236874526213, guid: cef9aa5ce898d3e4ab1671d88c44a6a2, type: 3}
     - behavior: 3
       placement: 0
-      prefab: {fileID: 0}
+      prefab: {fileID: 3842696219892756055, guid: 67eecb827adb9a740a59115ca1f8c574, type: 3}
     - behavior: 3
       placement: 1
-      prefab: {fileID: 0}
+      prefab: {fileID: 1227208068430154440, guid: 375b0675ed8feb346b90d44778955c22, type: 3}
     - behavior: 3
       placement: 2
-      prefab: {fileID: 0}
+      prefab: {fileID: 963659154798158001, guid: 763deae8fb3623a44a13cc11f601b464, type: 3}
   capabilityAssignments:
   - objectId: fan
     capabilityIds:
@@ -4512,7 +4521,7 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 0e852bbe69e265e4784baabd34616329, type: 3}
     volume: 1
   - sfx: 2
-    clip: {fileID: 8300000, guid: 106a729ba4aa06246afc9a3e7a9f4eb0, type: 3}
+    clip: {fileID: 8300000, guid: 298fb996d0bea244a9a1b9a9db9d974b, type: 3}
     volume: 1
   - sfx: 7
     clip: {fileID: 8300000, guid: d988c56adad0d934193174c80419984d, type: 3}
@@ -4553,6 +4562,12 @@ MonoBehaviour:
   - sfx: 21
     clip: {fileID: 8300000, guid: 2bc178d1d77542d48b227c295e454e53, type: 3}
     volume: 1
+  - sfx: 23
+    clip: {fileID: 8300000, guid: f931a211c6c0b5a4a97196f4cd57e375, type: 3}
+    volume: 1
+  - sfx: 24
+    clip: {fileID: 8300000, guid: 6354593138801004798d27fdf9c244ac, type: 3}
+    volume: 1
   sfxVolume: 1
   minRepeatInterval: 0.06
   musicEntries:
@@ -4561,6 +4576,9 @@ MonoBehaviour:
     volume: 0.5
   - music: 2
     clip: {fileID: 8300000, guid: a19a55e10a14a9d4b9f1ab225446fdb0, type: 3}
+    volume: 0.5
+  - music: 3
+    clip: {fileID: 8300000, guid: 55d7d163ffede004cb298042078fa334, type: 3}
     volume: 0.5
   musicVolume: 0.7
   musicCrossFade: 0.8
@@ -5169,8 +5187,8 @@ MonoBehaviour:
   backgroundSprite: {fileID: 21300000, guid: e36dc8bcc45a42d4387ed7f4ba75939a, type: 3}
   standRightPos: {x: 0.61, y: 0.76}
   standLeftPos: {x: -0.27, y: 0.76}
-  lieLeftPos: {x: 0.51, y: 0.76}
-  lieRightPos: {x: 0.49, y: 0.17}
+  lieLeftPos: {x: -0.2, y: 0.91}
+  lieRightPos: {x: 0.49, y: 0.91}
   worldSize: 0.55
   backgroundScale: 1.5
   sortingOrder: 120
@@ -5204,8 +5222,10 @@ MonoBehaviour:
   walkSpeed: 2.2
   wanderIntervalMin: 2
   wanderIntervalMax: 5
-  restDurationMin: 4
-  restDurationMax: 9
+  restDurationMin: 3
+  restDurationMax: 8
+  restMaxDuration: 10
+  restOnArriveChance: 0.25
   moodInterval: {x: 6, y: 14}
   wanderWeight: 5
   restWeight: 2
@@ -5223,9 +5243,10 @@ MonoBehaviour:
   interactNoticeRange: 12
   hopForce: 1.2
   squashAmount: 0.12
-  restLieAngle: 90
+  restLieSquash: 0.5
+  restLieWiden: 0.18
   restLieDuration: 0.55
-  restLieLift: 0.35
+  restLieLift: 0
   restJumpMultiplier: 2.2
   restBedYOffset: 0.02
   restBedApproachPadding: 0.08
@@ -5237,8 +5258,8 @@ MonoBehaviour:
   energy: 1
   energyDrainWander: 0.01
   energyDrainInteract: 0.022
-  energyRecoverLying: 0.03
-  energyRecoverAsleep: 0.065
+  energyRecoverLying: 0.05
+  energyRecoverAsleep: 0.16
   tiredThreshold: 0.3
   restedThreshold: 0.97
   tiredRestWeightBonus: 2.5
@@ -5334,13 +5355,17 @@ MonoBehaviour:
   countdownFontSize: 130
   countdownAnchoredPos: {x: 0, y: -160}
   countdownColor: {r: 1, g: 1, b: 1, a: 1}
-  choicePrompt: "\u662F\u5426\u4FDD\u7559\u672C\u6B21\u6CE1\u6CE1\uFF1F"
-  keepLabel: "\u4FDD\u7559"
-  discardLabel: "\u4E0D\u4FDD\u7559"
+  choicePrompt: "\u662F\u5426\u4FDD\u7559\u672C\u6B21\u6CE1\u6CE1\uFF1F\nKeep this bubble?"
+  keepLabel: "\u4FDD\u7559\uFF08KEEP\uFF09"
+  discardLabel: "\u4E0D\u4FDD\u7559\uFF08DISCARD\uFF09"
   choiceFontSize: 3
   keepOffset: {x: -2, y: -0.2, z: -1}
   discardOffset: {x: 2, y: -0.2, z: -1}
   timeoutSeconds: 20
+  playBonusSfx: 1
+  bonusMusic: 3
+  restoreMusicAfterBonus: 1
+  musicSwapFade: 0.6
   debugPlayKey: 295
   debugSkipKey: 296
   debugBlowKey: 98
@@ -7253,6 +7278,11 @@ MonoBehaviour:
   rayProvider: {fileID: 809319409}
   world: {fileID: 1235745678}
   bandHalfWidth: 0.09
+  useTypewriterExclusion: 1
+  typeWriter: {fileID: 0}
+  excludePaddingX: 0.35
+  excludePaddingY: 0.3
+  excludeHysteresis: 0.15
   minUpFlingSpeed: 2
   fullPowerUpSpeed: 6
   minFlingSpeed: 2.6

@@ -45,3 +45,14 @@ Assets/StreamingAssets/unifiedraytracing
 Assets/StreamingAssets/unifiedraytracing.meta
 Assets/StreamingAssets/unifiedraytracing.manifest
 Assets/StreamingAssets/unifiedraytracing.manifest.meta
+
+# 本地副本 / 崩溃恢复 / 协作工具配置：不提交
+/Assets/_Recovery/
+/Assets/Scenes/TemplateC_LanMay 1.unity
+/Assets/Scenes/TemplateC_LanMay 1.unity.meta
+/.trae/
+/Assembly-CSharp-firstpass.csproj
+
+# vosk 模型目录被忽略后，Unity 生成的目录 meta 也不提交
+/Assets/StreamingAssets/vosk-model-en-us-0.22-lgraph.meta
+/Assets/StreamingAssets/vosk-model-small-en-us-0.15.meta

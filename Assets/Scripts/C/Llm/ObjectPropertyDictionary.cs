@@ -26,6 +26,12 @@ namespace PrototypeC
 
         /// <summary>可选：能力 ID（逗号分隔字符串，与 LLM Schema 的 capabilities 同格式）；空 = 无能力。</summary>
         public string capabilities = string.Empty;
+
+        /// <summary>
+        /// 能力是否已判定：true = 已有结论（哪怕结论是“无能力”），不再请求 LLM；
+        /// 旧条目没有该字段时按 false 处理，下一次命中会补一次能力分类并写回。
+        /// </summary>
+        public bool capabilitiesDecided;
     }
 
     [Serializable]
@@ -158,6 +164,8 @@ namespace PrototypeC
                 capabilities = definition.capabilities != null && definition.capabilities.Length > 0
                     ? string.Join(",", definition.capabilities)
                     : string.Empty,
+                capabilitiesDecided = definition.capabilitiesDecided ||
+                                      (definition.capabilities != null && definition.capabilities.Length > 0),
             };
 
             bool replaced = false;
@@ -176,6 +184,19 @@ namespace PrototypeC
             _valid[key] = definition;
             Save();
             Debug.Log($"[PrototypeC] 物件字典：{(replaced ? "更新" : "新增")} {definition.objectName}（共 {_valid.Count} 条，已写入 {_activePath}）");
+        }
+
+        /// <summary>
+        /// 能力分类结果写回：更新内存定义并把该条目标记为「能力已判定」，之后不再重复请求 LLM。
+        /// 只改能力字段，物件的描述 / 行为 / 摆放 / 尺寸仍以字典为准。
+        /// </summary>
+        public static void SetCapabilities(ObjectDefinition definition, string[] capabilities)
+        {
+            if (definition == null) return;
+
+            definition.capabilities = capabilities ?? Array.Empty<string>();
+            definition.capabilitiesDecided = true;
+            AddOrReplace(definition);
         }
 
         // —— 加载 / 保存 ——
@@ -234,6 +255,10 @@ namespace PrototypeC
                     ObjectParseResult check = ObjectDefinitionValidator.Validate(ComposeFlatJson(entry));
                     if (check.status == ObjectParseStatus.Ok)
                     {
+                        // 旧条目没有 capabilitiesDecided 字段：只要写了能力就视为已判定，
+                        // 空能力则留给解析器补一次分类（见 LlmObjectParser.EnsureCapabilitiesAsync）
+                        check.definition.capabilitiesDecided =
+                            entry.capabilitiesDecided || !string.IsNullOrWhiteSpace(entry.capabilities);
                         _valid[ObjectSpec.NormalizeId(check.definition.objectName)] = check.definition;
                     }
                     else

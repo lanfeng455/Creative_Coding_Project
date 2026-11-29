@@ -1,0 +1,42 @@
+{
+    "objectName": "guitar",
+    "prompt": "A stylized 3D game asset for a cozy, unfinished apartment interior.\n\nVisual Style: charming, whimsical indie look; clean stylized silhouettes; soft muted colors, simple materials; slightly exaggerated, believable proportions; fitting a small dinosaur's living space.\n\nModel Requirements: only the requested object, no environment, floor, walls, background or props; whole object visible; clean coherent mesh, moderate detail, no thin/fragile geometry; appropriate proportions, recognizable construction; centered on geometric center, main axis on Y; textured, game-ready.\n\nObject: A small acoustic guitar with a warm wooden body, a long fretted neck and six strings, standing upright on a simple floor stand.\nSize Reference: about 0.4 m wide, 0.2 m deep, 1.0 m tall",
+    "normalizedId": "guitar",
+    "behavior": "Play",
+    "placementKind": "Ground",
+    "sizeClass": "Medium",
+    "placement": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+    },
+    "yawDegrees": 90.0,
+    "size": {
+        "x": 0.550000011920929,
+        "y": 0.949999988079071,
+        "z": 0.550000011920929
+    },
+    "aiModel": "meshy-t2",
+    "targetPolycount": 4000,
+    "shouldRemesh": false,
+    "enableTexture": true,
+    "textureResolution": "2k",
+    "modelType": "smart-topology",
+    "textureModel": "meshy-6-lite",
+    "enablePbr": false,
+    "generationFingerprint": "v2|meshy-t2|4000|False|True|2k|b4b2c83be161a79c|mt=smart-topology|tm=meshy-6-lite|pbr=0",
+    "previewTaskId": "01a2226a-5edb-7599-8683-4f7fd5f0c2a7",
+    "refineTaskId": "01a2226a-925a-7135-a4c6-50ab53be2c6b",
+    "styleId": "cozy-unfinished-apartment",
+    "styleVersion": 2,
+    "styleFingerprint": "b4b2c83be161a79c",
+    "promptTrimmed": false,
+    "promptTrimNote": "",
+    "glbBytes": 2086744,
+    "createdAtUtc": "2026-11-28T13:50:28.7076604Z",
+    "cacheOrigin": "generated-local",
+    "seededFromProjectMirrorAtUtc": "",
+    "mirrorSyncedAtUtc": "2026-11-28T13:50:28.7180973Z",
+    "mirrorBytes": 2086744,
+    "mirrorConflictNote": ""
+}

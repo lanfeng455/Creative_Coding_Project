@@ -75,7 +75,9 @@ namespace PrototypeC
             return box;
         }
 
-        /// <summary>各 Renderer 世界包围盒的并集；includeChildren = false 时只看宿主自身。</summary>
+        /// <summary>各 Renderer 世界包围盒的并集；includeChildren = false 时只看宿主自身。
+        /// 粒子渲染器不参与：粒子系统的 bounds 常年虚高（未播放时也可能覆盖大范围），
+        /// 会把"床顶高度"等推导值顶到半空。</summary>
         public static bool TryGetWorldBounds(GameObject root, bool includeChildren, out Bounds world)
         {
             world = default;
@@ -89,6 +91,8 @@ namespace PrototypeC
             foreach (Renderer renderer in renderers)
             {
                 if (renderer == null) continue;
+                if (renderer is ParticleSystemRenderer) continue;
+
                 if (!any)
                 {
                     world = renderer.bounds;

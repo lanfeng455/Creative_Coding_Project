@@ -1,7 +1,7 @@
 # 组员协作指南：模型资源与 API 配置
 
 > 适用仓库：`Creative_Coding_Project` · 场景 `Assets/Scenes/TemplateC_LanMay.unity`
-> 最后更新：2026-11-25
+> 最后更新：2026-11-29（本次新增内容见第 6 节）
 
 本指南说明三件事：**大模型资源怎么获取**、**Git LFS 拉取怎么用**、**API Key 怎么配**。照着做就能跑通 TemplateC。
 
@@ -143,3 +143,66 @@ clone 完仓库后，依次确认：
 - [ ] 仓库根目录有 `llm_config.json`（用 AI 时）和/或 `meshy_config.json`（生成模型时），填了自己的 Key。
 - [ ] Unity 打开 `Assets/Scenes/TemplateC_LanMay.unity` 能正常编译、无红色 Console 报错。
 - [ ] 不要把 `llm_config.json` / `meshy_config.json` / vosk 模型目录提交到 git（已被忽略，正常 `git add` 不会加进去）。
+
+---
+
+## 6. 2026-11-29 更新：音频反馈 / 物件能力 / 行为装配表
+
+本节只追加本次改动，前 1~5 节的规则仍然有效。
+
+### 6.1 新增音频资源
+
+| 资源 | 位置 | 用途 / 配置方式 |
+|---|---|---|
+| 乐器音效 `piano / drum / guitar / bass` | `Assets/Resources/Audio/ObjectSe/` | 乐器被恐龙触碰 / 玩耍时播放；代码用 `Resources.Load` 读取，**不需要在 Inspector 拖引用** |
+| 进球欢呼 `cheering.mp3` | `Assets/Audio/SE/` | 映射到 `AudioManager` 的 `Sfx.Cheering`（序号 23） |
+| 奖励成功 `success.mp3` | `Assets/Audio/SE/` | 映射到 `Sfx.Success`（序号 24） |
+| Bonus BGM `魔王魂 弦乐.mp3` | `Assets/Audio/BGM/` | 映射到 `Music.Victory`（序号 3），BONUS TIME 期间切换，结束后恢复原 BGM |
+
+- 新增乐器：把音频放进 `Assets/Resources/Audio/ObjectSe/<名字>.mp3`，再在 `ObjectSoundCatalog` 里加一行登记即可；声音反馈组件是通用的 `ObjectSoundFeedback`，不要按乐器写死。
+- 新增音效 / BGM：在 `AudioManager` 的枚举**末尾**追加（不能改已有序号），再在场景 `AudioManager` 组件里拖 clip。
+- 音频文件较小，直接随 git 提交；`.glb` 仍然必须走 LFS。
+
+### 6.2 物件能力由 LLM 判定
+
+- `llm_object_dictionary.json` 的条目新增 `capabilitiesDecided` 字段。
+- 新物件由全量 LLM 解析直接给出 `capabilities`；字典命中的老物件如果没有能力结论，会在第一次使用时补一次轻量能力分类，并写回字典。
+- 想强制重新判定某个物件：把它的 `capabilitiesDecided` 改成 `false`（或删掉该条目）再生成一次。
+- 运行日志会打印 `[PrototypeC] 能力判定：...` 和 `[PrototypeC] 能力装配：...`；如果只判定没生效，检查该物件是否在风扇范围内。
+- `ObjectModelService.capabilityAssignments` 仍保留为手动覆盖 / 测试用。
+
+### 6.3 行为装配表（九格预制件）
+
+- 如果 Console 报 `行为装配缺项：Play+Ground 没有配置预制件`，运行菜单：
+  `Tools/Prototype C/生成 9 个行为装配预制件`
+- 工具现在会在回填后**自动保存当前场景**，不会再出现“生成过但下次运行还缺项”的情况。
+- 不要手动改 `.unity` 里的 `prefab` 引用；重新生成后保存场景即可。
+- 修改场景后务必保存；未保存时运行时仍会按磁盘上的旧表加载。
+
+### 6.4 提交注意事项
+
+**不要提交**（已在 `.gitignore` 忽略）：
+
+- `Assets/Scenes/TemplateC_LanMay 1.unity`（本地副本）
+- `Assets/_Recovery/`（Unity 崩溃恢复场景）
+- `.trae/`（本地协作工具配置）
+- `Assembly-CSharp-firstpass.csproj`、`obj/`、`Temp/`（编辑器生成物）
+- `llm_config.json` / `meshy_config.json` / vosk 模型目录（沿用前文规则）
+
+**需要提交**：
+
+- `Assets/Scenes/TemplateC_LanMay.unity`（主场景，本次包含音频映射、双语提示、行为装配表）
+- `PrototypeC_Cache/` 新增的 `banana / drum / fan / flag / guitar / lamp / piano / wind_chime` 等类别，`.glb` 走 LFS
+- `Assets/Resources/Audio/ObjectSe/`、`Assets/Audio/SE/cheering.mp3`、`success.mp3`
+- `Assets/Scripts/C/Words/`、`Assets/StreamingAssets/PINOSAUR/word_list.txt`
+- `Assets/Scripts/C/Behaviors/DinoPushLimiter.cs`、`ObjectSoundFeedback.cs`
+
+> 场景 YAML 改动如果在 Unity 打开期间直接保存，可能被内存里的旧值覆盖。拉取或修改场景后，先关闭再重新打开 `TemplateC_LanMay`（或重启 Unity），确认 Inspector 里能看到新字段，再进入 Play。
+
+### 6.5 本次功能自检
+
+- [ ] 生成 guitar / piano，恐龙玩耍时有 `localScale` 弹跳并播放对应乐器音效。
+- [ ] 恐龙推动物件时出现发光描边，离开后消失；单次推动距离有限，不会被一路推到画面边缘。
+- [ ] 进球后能听到欢呼 + 成功音效，BGM 切到弦乐；BONUS 结束恢复原 BGM。
+- [ ] 保留选择提示为两行：`是否保留本次泡泡？ / Keep this bubble?`。
+- [ ] 输入 `flag` 时 Console 出现能力判定日志；放在风扇下风向时 flag 会摆动。

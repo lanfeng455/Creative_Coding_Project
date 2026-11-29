@@ -62,6 +62,9 @@ namespace PrototypeC
         /// <summary>识别到的词（已转大写；字母同音会转成单个字母）。</summary>
         public event Action<string> WordRecognized;
 
+        /// <summary>整句识别文本（未拆词，已去标点/幻觉）。词汇匹配模块用它提取候选词。</summary>
+        public event Action<string> TranscriptRecognized;
+
         /// <summary>最近一个音频块的整体音量（RMS）。吹气判定等外部玩法直接读这个值，避免再开一路麦克风。</summary>
         public float CurrentRms { get; private set; }
 
@@ -76,6 +79,7 @@ namespace PrototypeC
 
         private WhisperWrapper _wrapper;
         private WhisperParams _params;
+        private string _vocabularyPrompt = string.Empty;
         private AudioClip _clip;
         private string _device;
         private int _clipFrequency = 16000;
@@ -218,11 +222,24 @@ namespace PrototypeC
             _params.ThreadsCount = Mathf.Clamp(threadCount, 1, 16);
             _params.EnableTokens = false;
 
+            // 词汇系统注入的物件词提示：让解码更偏向这些词（不影响识别流程）
+            if (!string.IsNullOrEmpty(_vocabularyPrompt))
+                _params.InitialPrompt = _vocabularyPrompt;
+
             Debug.Log($"[Whisper] 就绪：模型={modelFile}，语言={language}，线程={threadCount}，" +
                       $"文字打印={verboseTranscript}（{cycleMicrophoneKey}=换麦克风，{toggleVerboseKey}=文字打印）");
 
             LogMicrophones();
             if (!_micReady) StartListening();
+        }
+
+        /// <summary>由词汇系统注入物件词提示（Whisper initial prompt）。
+        /// 模型尚未加载时先缓存，参数创建后自动应用。</summary>
+        public void SetVocabularyPrompt(string prompt)
+        {
+            _vocabularyPrompt = prompt ?? string.Empty;
+            if (_params != null && !string.IsNullOrEmpty(_vocabularyPrompt))
+                _params.InitialPrompt = _vocabularyPrompt;
         }
 
         private void Update()
@@ -415,6 +432,9 @@ namespace PrototypeC
 
             _lastEmitTime = Time.time;
 
+            // 整句交给词汇匹配模块（WordProbabilitySystem）；它负责词典匹配与字母概率调整
+            TranscriptRecognized?.Invoke(text);
+
             // 逐字母拼读："T O Y" → 合成一个 TOY 聚焦
             bool allSingleLetters = words.Length > 1;
             foreach (string w in words)
@@ -449,7 +469,8 @@ namespace PrototypeC
 
             Debug.Log($"[Whisper] 识别 → {word}");
             WordRecognized?.Invoke(word);
-            if (scheduler != null) scheduler.VoiceFocusWord(word);
+            // 装有词汇概率系统时由它按词典权重调整；没有时保留旧的整词聚焦行为
+            if (scheduler != null && !WordProbabilitySystem.HasActiveInstance) scheduler.VoiceFocusWord(word);
         }
 
         private string CurrentDeviceLabel()

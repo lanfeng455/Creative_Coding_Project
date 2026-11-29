@@ -43,10 +43,10 @@ namespace PrototypeC
         public Vector2 standRightPos = new Vector2(0.61f, 0.76f);
         [Tooltip("站着朝左：图标 localPosition")]
         public Vector2 standLeftPos = new Vector2(-0.27f, 0.76f);
-        [Tooltip("躺下朝左：图标 localPosition（按实测值）")]
-        public Vector2 lieLeftPos = new Vector2(0.51f, 0.76f);
-        [Tooltip("躺下朝右：图标 localPosition（实测值）")]
-        public Vector2 lieRightPos = new Vector2(0.49f, 0.17f);
+        [Tooltip("躺下朝左：图标 localPosition（压缩蜷缩姿态实测值）")]
+        public Vector2 lieLeftPos = new Vector2(0.51f, 0.91f);
+        [Tooltip("躺下朝右：图标 localPosition（压缩蜷缩姿态实测值）")]
+        public Vector2 lieRightPos = new Vector2(0.49f, 0.91f);
         [Tooltip("内容图标的边长（世界米，按最长边等比）")]
         public float worldSize = 0.55f;
         [Tooltip("底图相对内容图标的放大倍数；必须 ≥1，否则气泡会比内容小导致内容溢出")]

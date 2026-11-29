@@ -17,6 +17,18 @@ public class SlingshotBand : MonoBehaviour
     [Tooltip("带的半宽（世界单位，物体碰到即受力）")]
     public float bandHalfWidth = 0.09f;
 
+    [Header("弹射排除区（打字机）")]
+    [Tooltip("在打字机文本行周围禁止弹射：删字时手附近的字符不会被误弹上去。默认关闭，由使用该功能的场景显式开启（避免影响 B1/B2 原有手感）")]
+    public bool useTypewriterExclusion = false;
+    [Tooltip("打字机脚本；留空会自动在场景里查找")]
+    public TypeWriterB1 typeWriter;
+    [Tooltip("排除区在文本框基础上向外扩的横向距离（世界单位）")]
+    public float excludePaddingX = 0.35f;
+    [Tooltip("排除区在文本框基础上向外扩的纵向距离（世界单位）")]
+    public float excludePaddingY = 0.3f;
+    [Tooltip("退出排除区需要的额外滞回距离（世界单位）：避免指尖在边界抖动时反复开关弹射")]
+    public float excludeHysteresis = 0.15f;
+
     [Header("力度（核心手感参数）")]
     [Tooltip("必须向上甩才弹：带向上的速度低于此值时不弹射（避免手一碰就飞）")]
     public float minUpFlingSpeed = 1.0f;
@@ -62,6 +74,10 @@ public class SlingshotBand : MonoBehaviour
     private bool _tipsInLowerLayer = true;   // 指尖是否都在下层（上层=不弹）
     private Vector2 _midVel, _midAccel;
     private readonly Queue<(float t, Vector2 p)> _history = new();
+    private float _historyLastT = float.NegativeInfinity;
+    private int _lastTipVersion = int.MinValue;   // 已消费的 Provider 真实采样序号
+    private bool _suppressFling;                  // 打字机排除区内 → 禁止弹射（滞回保持）
+    private bool _typeWriterSearched;             // 只在找不到时搜一次，避免每帧 FindObjectOfType
 
     private LineRenderer _line;
     private readonly SpriteRenderer[] _dots = new SpriteRenderer[4];
@@ -105,7 +121,7 @@ public class SlingshotBand : MonoBehaviour
     private void Update()
     {
         float dt = Time.deltaTime;
-        UpdateBandState(dt);
+        UpdateBandState();
         UpdateVisuals();
         if (OpeningGuide) OpeningGuide.ObserveTips(_valid ? _ptCount / 2 : 0, _pts[1], _pts[2]);
 
@@ -113,9 +129,15 @@ public class SlingshotBand : MonoBehaviour
 
         if (!_valid) { _itemCd.Clear(); return; }
 
+        // 丢帧保持/外推期间不弹射：这段位移不是真实动作，只为视觉跟随
+        if (rayProvider.TipDataIsPredicted) return;
+
         // 有指尖跑到上层（分界线以上）→ 整条带不参与弹射。
         // 否则伸手去打字机删字时，手往上抬会被当成"甩腕"，把路过的字母打成导弹。
         if (!_tipsInLowerLayer) return;
+
+        // 打字机排除区（任意指尖在内 → 整条带停止弹射；两指都离开外扩框才恢复）
+        if (_suppressFling) return;
 
         var keys = new List<Object>(_itemCd.Keys);
         foreach (var k in keys) { _itemCd[k] -= dt; if (_itemCd[k] <= 0f) _itemCd.Remove(k); }
@@ -207,7 +229,8 @@ public class SlingshotBand : MonoBehaviour
         }
 
         Debug.Log($"[Slingshot] 诊断：手指 {fingers}｜带速 {bandSpeed:F2}（向上 {up:F2}）｜静止={still}" +
-                  $"｜指尖在下层={_tipsInLowerLayer}｜范围内的球/物品：{(hits.Length > 0 ? hits.ToString() : "无")}");
+                  $"｜指尖在下层={_tipsInLowerLayer}｜排除区={_suppressFling}｜预测={rayProvider.TipDataIsPredicted}" +
+                  $"｜范围内的球/物品：{(hits.Length > 0 ? hits.ToString() : "无")}");
     }
 
     private static string ObjectLabel(B1Item item)
@@ -218,7 +241,7 @@ public class SlingshotBand : MonoBehaviour
 
     // —— 带状态追踪 ——
 
-    private void UpdateBandState(float dt)
+    private void UpdateBandState()
     {
         var cam = Camera.main;
         if (rayProvider == null || !rayProvider.isActiveAndEnabled || cam == null) { _valid = false; }
@@ -245,7 +268,14 @@ public class SlingshotBand : MonoBehaviour
         _line.enabled = _valid;
         for (int i = 0; i < 4; i++)
             if (_dots[i] != null) _dots[i].enabled = _valid && i < _ptCount;
-        if (!_valid) { _history.Clear(); return; }
+        if (!_valid)
+        {
+            _history.Clear();
+            _historyLastT = float.NegativeInfinity;
+            _midVel = _midAccel = Vector2.zero;
+            _suppressFling = false;
+            return;
+        }
 
         // 指尖是否都在下层（四点是索引 1、2；单手是索引 1）
         _tipsInLowerLayer = true;
@@ -256,32 +286,109 @@ public class SlingshotBand : MonoBehaviour
             else if (_ptCount >= 2) _tipsInLowerLayer = _pts[1].y < div;
         }
 
-        // —— 折线中心的历史 → 速度与加速度 ——
-        float now = Time.time;
-        Vector2 mid = BandCenter();
-        _history.Enqueue((now, mid));
-        while (_history.Count > 2 && now - _history.Peek().t > velWindow * 2f)
+        UpdateExclusionZone();
+        UpdateBandSpeed();
+    }
+
+    /// <summary>弹射排除区：复用打字机文本框的世界范围 + 外扩。
+    /// 任意 TIP 进入内框 → 停止弹射；所有 TIP 离开外框（内框再外扩滞回）→ 恢复。
+    /// 只影响弹射，不影响弹力带显示与打字机删除。</summary>
+    private void UpdateExclusionZone()
+    {
+        if (!useTypewriterExclusion)
+        {
+            _suppressFling = false;
+            return;
+        }
+
+        if (typeWriter == null && !_typeWriterSearched)
+        {
+            _typeWriterSearched = true;
+            typeWriter = FindObjectOfType<TypeWriterB1>();
+        }
+        if (typeWriter == null || !typeWriter.TryGetTextWorldBounds(out Bounds box))
+        {
+            _suppressFling = false;
+            return;
+        }
+
+        Vector3 min = box.min - new Vector3(excludePaddingX, excludePaddingY, 0f);
+        Vector3 max = box.max + new Vector3(excludePaddingX, excludePaddingY, 0f);
+        float ease = Mathf.Max(0f, excludeHysteresis);
+
+        bool anyInside = false;
+        bool allOutside = true;
+
+        int firstTip = 1;
+        int lastTip = _ptCount >= 4 ? 2 : 1;
+        for (int i = firstTip; i <= lastTip; i++)
+        {
+            Vector2 p = _pts[i];
+            bool inside = p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
+            if (inside) anyInside = true;
+
+            bool outside = p.x < min.x - ease || p.x > max.x + ease ||
+                           p.y < min.y - ease || p.y > max.y + ease;
+            if (!outside) allOutside = false;
+        }
+
+        if (anyInside) _suppressFling = true;
+        else if (allOutside) _suppressFling = false;
+        // 其余情况（在滞回带内）保持上一次状态
+    }
+
+    /// <summary>弹射速度：只用两个 TIP 的中心，PIP 完全不参与。
+    /// 时间基准是 MediaPipe 结果时间戳（相邻真实结果的差值），只在收到新真实结果时累计一个采样点；
+    /// 预测/丢帧期间既不弹射也不累计，运动历史由 Provider 的 TipSampleMotionReset 重置。</summary>
+    private void UpdateBandSpeed()
+    {
+        if (rayProvider == null || rayProvider.TipDataIsPredicted)
+        {
+            _history.Clear();
+            _historyLastT = float.NegativeInfinity;
+            _midVel = _midAccel = Vector2.zero;
+            return;
+        }
+
+        if (rayProvider.TipSampleVersion == _lastTipVersion) return;   // 没有新的真实采样
+        _lastTipVersion = rayProvider.TipSampleVersion;
+
+        float t = rayProvider.TipSampleTimestampMs * 0.001f;
+
+        if (rayProvider.TipSampleMotionReset)
+        {
+            _history.Clear();
+            _historyLastT = float.NegativeInfinity;
+            _midVel = _midAccel = Vector2.zero;
+        }
+
+        Vector2 mid = TipCenter();
+        if (t <= _historyLastT) return;   // 时间戳重复/倒退：丢弃这个采样
+
+        _history.Enqueue((t, mid));
+        _historyLastT = t;
+
+        while (_history.Count > 2 && t - _history.Peek().t > Mathf.Max(velWindow * 2f, 0.3f))
             _history.Dequeue();
 
         (float t0, Vector2 p0) oldest = _history.Peek();
         foreach (var s in _history)
-            if (now - s.t <= velWindow) { oldest = s; break; }
+            if (t - s.t <= velWindow) { oldest = s; break; }
 
-        float span = now - oldest.t0;
-        if (span > 0.016f)
-        {
-            Vector2 rawVel = (mid - oldest.p0) / span;
-            Vector2 rawAcc = (rawVel - _midVel) / Mathf.Max(dt, 0.001f);
-            _midVel = Vector2.Lerp(_midVel, rawVel, smoothing);
-            _midAccel = Vector2.Lerp(_midAccel, rawAcc, smoothing * 0.5f);
-        }
+        float span = t - oldest.t0;
+        if (span <= 0.001f) return;
+
+        Vector2 rawVel = (mid - oldest.p0) / span;
+        Vector2 rawAcc = (rawVel - _midVel) / span;
+        _midVel = Vector2.Lerp(_midVel, rawVel, smoothing);
+        _midAccel = Vector2.Lerp(_midAccel, rawAcc, smoothing * 0.5f);
     }
 
-    private Vector2 BandCenter()
+    /// <summary>弹射速度用的中心：两个 TIP 的平均（单手时为该指尖）。PIP 不参与。</summary>
+    private Vector2 TipCenter()
     {
-        Vector2 c = Vector2.zero;
-        for (int i = 0; i < _ptCount; i++) c += _pts[i];
-        return c / _ptCount;
+        if (_ptCount >= 4) return (_pts[1] + _pts[2]) * 0.5f;
+        return _pts[1];
     }
 
     // —— 碰撞与力度 ——

@@ -426,6 +426,10 @@ public class TypeWriterB1 : MonoBehaviour
         _dwellSlot = int.MinValue;
     }
 
+    /// <summary>打字机文本行的世界包围盒（供 SlingshotBand 设置弹射排除区）。
+    /// 与删除判定使用同一份排版结果，二者始终一致。</summary>
+    public bool TryGetTextWorldBounds(out Bounds box) => TryGetTextBounds(out box);
+
     /// <summary>按实际排版算出的文本行矩形（世界坐标）。
     /// 不用 TMP 的 Renderer.bounds —— 它含字体内边距/行高，比看到的字大一圈，
     /// 指尖还没碰到字就会触发。这里直接用排版参数：第一个字母 → 光标。</summary>

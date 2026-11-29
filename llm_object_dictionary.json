@@ -4,10 +4,11 @@
             "objectName": "chair",
             "objectDescription": "Small cushioned armchair with a rounded wooden frame and soft fabric seat, sized for a little dinosaur to sit on.",
             "sizeDescription": "about 0.8 m wide, 0.8 m deep, 0.9 m tall",
-            "behavior": "Rest",
+            "behavior": "Touch",
             "placement": "Ground",
             "size": "Medium",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "plant",
@@ -16,7 +17,8 @@
             "behavior": "Touch",
             "placement": "Ground",
             "size": "Medium",
-            "capabilities": "respond_to_airflow,respond_to_light"
+            "capabilities": "respond_to_airflow,respond_to_light",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "bed",
@@ -25,7 +27,8 @@
             "behavior": "Rest",
             "placement": "Ground",
             "size": "Large",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "painting",
@@ -34,16 +37,18 @@
             "behavior": "Ignore",
             "placement": "Wall",
             "size": "Medium",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "table",
             "objectDescription": "A simple wooden table with a flat rectangular top and four sturdy legs, softly rounded edges, warm natural finish.",
             "sizeDescription": "about 1.2 m wide, 0.7 m deep, 0.75 m tall",
-            "behavior": "Rest",
+            "behavior": "Touch",
             "placement": "Ground",
             "size": "Large",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "toy",
@@ -52,16 +57,18 @@
             "behavior": "Play",
             "placement": "Ground",
             "size": "Small",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "flower pot",
             "objectDescription": "A rounded ceramic pot with a drainage saucer, filled with soil and a small green leafy plant growing out of the top.",
             "sizeDescription": "about 0.4 m wide, 0.4 m deep, 0.5 m tall",
-            "behavior": "Rest",
+            "behavior": "Touch",
             "placement": "Ground",
             "size": "Medium",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "apple",
@@ -70,7 +77,8 @@
             "behavior": "Touch",
             "placement": "Ground",
             "size": "Small",
-            "capabilities": ""
+            "capabilities": "",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "fan",
@@ -79,7 +87,8 @@
             "behavior": "Touch",
             "placement": "Ground",
             "size": "Large",
-            "capabilities": "receive_force,emit_airflow"
+            "capabilities": "receive_force,emit_airflow",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "lamp",
@@ -88,7 +97,8 @@
             "behavior": "Touch",
             "placement": "Ground",
             "size": "Small",
-            "capabilities": "emit_light"
+            "capabilities": "emit_light",
+            "capabilitiesDecided": false
         },
         {
             "objectName": "wind chime",
@@ -97,7 +107,68 @@
             "behavior": "Ignore",
             "placement": "Rooftop",
             "size": "Medium",
-            "capabilities": "emit_sound,respond_to_airflow,receive_force"
+            "capabilities": "emit_sound,respond_to_airflow,receive_force",
+            "capabilitiesDecided": false
+        },
+        {
+            "objectName": "banana",
+            "objectDescription": "A curved yellow fruit with a smooth peel and a small brown stem, slightly speckled with ripeness.",
+            "sizeDescription": "about 20 cm long, 4 cm wide, 3 cm tall",
+            "behavior": "Ignore",
+            "placement": "Ground",
+            "size": "Small",
+            "capabilities": "",
+            "capabilitiesDecided": false
+        },
+        {
+            "objectName": "piano",
+            "objectDescription": "An upright toy piano with white and black keys, a hinged lid and short legs; colorful finish, low metallic, matte non-reflective toy-like style.",
+            "sizeDescription": "about 1.5 m wide, 0.6 m deep, 1.1 m tall",
+            "behavior": "Play",
+            "placement": "Ground",
+            "size": "Large",
+            "capabilities": "",
+            "capabilitiesDecided": false
+        },
+        {
+            "objectName": "drum",
+            "objectDescription": "A round toy drum with a taut skin head, a colorful painted wooden shell and two small drumsticks resting on top.",
+            "sizeDescription": "about 0.5 m wide, 0.5 m deep, 0.6 m tall",
+            "behavior": "Play",
+            "placement": "Ground",
+            "size": "Medium",
+            "capabilities": "emit_sound,respond_to_sound,receive_force",
+            "capabilitiesDecided": true
+        },
+        {
+            "objectName": "guitar",
+            "objectDescription": "A small acoustic guitar with a warm wooden body, a long fretted neck and six strings, standing upright on a simple floor stand.",
+            "sizeDescription": "about 0.4 m wide, 0.2 m deep, 1.0 m tall",
+            "behavior": "Play",
+            "placement": "Ground",
+            "size": "Medium",
+            "capabilities": "emit_sound,respond_to_sound,receive_force",
+            "capabilitiesDecided": true
+        },
+        {
+            "objectName": "bass",
+            "objectDescription": "A small electric bass guitar with a solid contoured body, a long neck with four thick strings and a simple headstock, standing upright on a floor stand.",
+            "sizeDescription": "about 0.4 m wide, 0.2 m deep, 1.2 m tall",
+            "behavior": "Play",
+            "placement": "Ground",
+            "size": "Large",
+            "capabilities": "",
+            "capabilitiesDecided": false
+        },
+        {
+            "objectName": "flag",
+            "objectDescription": "A small fabric flag with a simple printed pattern, attached along one edge to a thin pole or wall mount.",
+            "sizeDescription": "about 0.9 m long, 0.6 m tall",
+            "behavior": "Ignore",
+            "placement": "Wall",
+            "size": "Medium",
+            "capabilities": "",
+            "capabilitiesDecided": false
         }
     ]
 }

@@ -977,6 +977,9 @@ namespace PrototypeC
             // 能力装配（第一版）：行为装配完成后、占用登记与恐龙广播之前，按分配表挂能力组件
             CapabilityAssembler.Assemble(instance, spec, capabilityAssignments);
 
+            // 声音反馈装配：登记表里命中音频的物件（当前是四个乐器）自动挂发声 + 弹弹动画组件
+            ObjectSoundCatalog.TryAttach(instance, spec);
+
             RegisterOccupancy(instance, spec, zone, yaw, intent, assembly.pushable);
             NotifyItemSettled(spec);
         }
@@ -1759,6 +1762,11 @@ namespace PrototypeC
     [DisallowMultipleComponent]
     public class ObjectDropIn : MonoBehaviour
     {
+        [Tooltip("落地时的水平弹性形变强度：Y 压缩、X/Z 展宽的比例（0 = 关闭）")]
+        public float squashAmount = 0.16f;
+        [Tooltip("形变回弹的总时长（秒）")]
+        public float squashDuration = 0.32f;
+
         private float _targetY;
         private float _gravity = 9.8f;
         private float _bounceRatio;
@@ -1767,6 +1775,10 @@ namespace PrototypeC
         private bool _bounced;
         private bool _finished;
 
+        private Vector3 _baseScale;
+        private float _squashT;
+        private bool _squashing;
+
         public void Init(float targetY, float gravity, float bounceRatio, System.Action onLanded)
         {
             _targetY = targetY;
@@ -1774,11 +1786,20 @@ namespace PrototypeC
             _bounceRatio = Mathf.Clamp01(bounceRatio);
             _onLanded = onLanded;
             _vy = 0f;
+            _baseScale = transform.localScale;
         }
 
         private void Update()
         {
             float dt = Time.deltaTime;
+
+            // 已落定：只剩落地形变在收尾（装配在同一帧已完成，碰撞体尺寸不受拉伸影响）
+            if (_finished)
+            {
+                UpdateSquash(dt);
+                return;
+            }
+
             _vy -= _gravity * dt;
             float y = transform.position.y + _vy * dt;
 
@@ -1805,15 +1826,47 @@ namespace PrototypeC
         private void OnDestroy()
         {
             // 下落途中被销毁（容量淘汰/场景清理）：也要回调一次，让预留的占用位被释放
-            Finish();
+            Finish(false);
         }
 
-        private void Finish()
+        private void Finish(bool animateSquash = true)
         {
             if (_finished) return;
             _finished = true;
-            enabled = false;
+
+            // 先完成装配：碰撞体/尺寸都在「正常缩放」下测量，形变不会影响碰撞体
             _onLanded?.Invoke();
+
+            if (animateSquash && squashAmount > 0.001f && squashDuration > 0.01f && isActiveAndEnabled)
+            {
+                _squashT = 0f;
+                _squashing = true;   // 保持 enabled，让形变在落定后继续收尾
+            }
+            else
+            {
+                enabled = false;
+            }
+        }
+
+        /// <summary>落地水平形变：Y 压缩 + X/Z 展宽，阻尼振荡后精确恢复到原始缩放。</summary>
+        private void UpdateSquash(float dt)
+        {
+            if (!_squashing) { enabled = false; return; }
+
+            _squashT += dt / Mathf.Max(0.05f, squashDuration);
+            if (_squashT >= 1f)
+            {
+                transform.localScale = _baseScale;
+                _squashing = false;
+                enabled = false;
+                return;
+            }
+
+            float e = Mathf.Exp(-4.5f * _squashT) * Mathf.Cos(_squashT * Mathf.PI * 2.6f);
+            float y = 1f - squashAmount * e;
+            float xz = 1f + squashAmount * 0.55f * e;
+            transform.localScale = new Vector3(
+                _baseScale.x * xz, _baseScale.y * y, _baseScale.z * xz);
         }
     }
 }

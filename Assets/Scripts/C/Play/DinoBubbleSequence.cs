@@ -121,9 +121,9 @@ namespace PrototypeC
         public Color countdownColor = new Color(1f, 1f, 1f, 1f);
 
         [Header("保留选择")]
-        public string choicePrompt = "是否保留本次泡泡？";
-        public string keepLabel = "保留";
-        public string discardLabel = "不保留";
+        public string choicePrompt = "是否保留本次泡泡？\nKeep this bubble?";
+        public string keepLabel = "保留（KEEP）";
+        public string discardLabel = "不保留（DISCARD）";
         public float choiceFontSize = 3.0f;
         [Tooltip("「保留」按钮相对泡泡的位置")]
         public Vector3 keepOffset = new Vector3(-2.0f, -0.2f, -1f);
@@ -131,6 +131,16 @@ namespace PrototypeC
         public Vector3 discardOffset = new Vector3(2.0f, -0.2f, -1f);
         [Tooltip("等待吹气 / 等待选择的超时（秒）；超时按「不保留」处理")]
         public float timeoutSeconds = 20f;
+
+        [Header("Bonus Time 音频")]
+        [Tooltip("进球瞬间播放欢呼 + 成功音效（AudioManager 的 Sfx.Cheering / Sfx.Success）")]
+        public bool playBonusSfx = true;
+        [Tooltip("BONUS TIME 期间切换到的音乐；需要 AudioManager.musicEntries 里有对应 clip")]
+        public Music bonusMusic = Music.Victory;
+        [Tooltip("奖励结束 / 中断后恢复进入前的音乐")]
+        public bool restoreMusicAfterBonus = true;
+        [Tooltip("切换和恢复音乐的交叉淡化时长（秒）")]
+        public float musicSwapFade = 0.6f;
 
         [Header("调试")]
         [Tooltip("播放整套过场")]
@@ -179,6 +189,8 @@ namespace PrototypeC
         private Vector3 _promptBaseScale = Vector3.one;
         private bool _rewardDinoHomeCaptured;
         private bool _dinoReturned;
+        private Music _previousMusic = Music.None;
+        private bool _bonusMusicSwapped;
 
         public bool IsRunning => _running;
         public bool CanPlay => !_running;
@@ -314,6 +326,8 @@ namespace PrototypeC
                 _rewardDinoHomeCaptured = true;
             }
 
+            EnterBonusAudio();
+
             try
             {
                 // ① 礼花 + 暂停
@@ -401,8 +415,10 @@ namespace PrototypeC
 
             PauseLetters();
 
-            // 恐龙整段过场交给脚本：先定在原地；期间不会自主躺下/互动/被打断
-            if (dino != null && dino.gameObject.activeSelf)
+            // 恐龙整段过场交给脚本：先定在原地；期间不会自主躺下/互动/被打断。
+            // 注意不要加 activeSelf 条件：恐龙即使此刻在外面/未激活，也要先锁住，
+            // 否则它被重新激活后会先自主漫步一段再被离场指令接管。
+            if (dino != null)
             {
                 dino.ExternalLock(true);
                 dino.ExternalWalkTo(dino.transform.position.x, 999f);
@@ -695,7 +711,7 @@ namespace PrototypeC
             bool left = false;
             dino.ExternalLeaveScreen(1, dinoExitPadding, () => left = true);
 
-            float deadline = Time.time + 12f;
+            float deadline = Time.time + 22f;
             while (!left && Time.time < deadline)
             {
                 // 每帧把泡泡水钉在恐龙身侧，直到两者一起走出画面
@@ -1104,8 +1120,35 @@ namespace PrototypeC
 
         // —— 收尾 ——
 
+        private void EnterBonusAudio()
+        {
+            if (playBonusSfx)
+            {
+                AudioManager.Play(Sfx.Cheering);
+                AudioManager.Play(Sfx.Success);
+            }
+
+            if (bonusMusic == Music.None) return;
+            if (AudioManager.CurrentMusic == bonusMusic) return;
+
+            _previousMusic = AudioManager.CurrentMusic;
+            _bonusMusicSwapped = true;
+            AudioManager.PlayMusic(bonusMusic, musicSwapFade);
+        }
+
+        private void ExitBonusAudio()
+        {
+            if (!_bonusMusicSwapped) return;
+            _bonusMusicSwapped = false;
+
+            Music back = restoreMusicAfterBonus ? _previousMusic : Music.Main;
+            AudioManager.PlayMusic(back, Mathf.Max(0.2f, musicSwapFade * 1.5f));
+        }
+
         private void CleanupAndResume()
         {
+            ExitBonusAudio();
+
             // 面板
             if (_promptTween != null) { _promptTween.Kill(); _promptTween = null; }
             if (promptText != null) promptText.transform.DOKill();

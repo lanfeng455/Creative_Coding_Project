@@ -126,6 +126,25 @@ namespace PrototypeC
         [Tooltip("触发范围外扩（米）：恐龙身体进入包围盒外这么近就算碰到")]
         public float wobbleProbePadding = 0.08f;
 
+        [Header("⑥ 推动上限与描边（可推动物件）")]
+        [Tooltip("恐龙一次接触最多把物件推动的距离（米）：达到后物件停住，恐龙可以继续走过去；离开接触后重新计数")]
+        public float pushMaxDistance = 0.7f;
+
+        [Tooltip("一次接触最多持续推动的时间（秒）：到点也会停住，避免原地磨蹭被慢慢顶走")]
+        public float pushMaxSeconds = 1.2f;
+
+        [Tooltip("被推动时的描边宽度（px）；卡通 shader 的 _OutlineWidth")]
+        public float pushHighlightWidth = 2.8f;
+
+        [Tooltip("被推动时的描边颜色：可填 >1 的 HDR 亮色做出发光感")]
+        public Color pushHighlightColor = new Color(2f, 1.6f, 0.55f, 1f);
+
+        [Tooltip("推满一次后的冷却（秒）：冷却内即使再次接触也不推")]
+        public float pushCooldown = 1f;
+
+        [Tooltip("推满后要等恐龙离开这么远（米，水平）才允许下一次推动，避免一路走一路分段推")]
+        public float pushReengageDistance = 0.6f;
+
         /// <summary>按这一格的配置装配到模型根节点上（碰撞体 / 刚体 / 晃动反馈 / 附加组件钩子）。</summary>
         public void Assemble(GameObject modelRoot, Bounds localBounds, ObjectBehavior cellBehavior,
             ObjectPlacement cellPlacement)
@@ -155,6 +174,15 @@ namespace PrototypeC
                 var relay = modelRoot.GetComponent<GeneratedObjectPushRelay>();
                 if (relay == null) relay = modelRoot.AddComponent<GeneratedObjectPushRelay>();
                 relay.Init(body, pushFactor);
+            }
+
+            // 推动距离上限 + 推动描边：所有可推动的动态物件都挂（不依赖 pushFactor）
+            if (pushable && bodyMode == BehaviorBodyMode.Dynamic && body != null)
+            {
+                var limiter = modelRoot.GetComponent<DinoPushLimiter>();
+                if (limiter == null) limiter = modelRoot.AddComponent<DinoPushLimiter>();
+                limiter.Init(body, pushMaxDistance, pushMaxSeconds, pushHighlightWidth, pushHighlightColor,
+                    pushCooldown, pushReengageDistance);
             }
 
             // 预制体上的附加组件：统一在装配完成时拿到模型包围盒与格子信息
