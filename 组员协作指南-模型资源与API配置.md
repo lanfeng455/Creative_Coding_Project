@@ -155,6 +155,7 @@ clone 完仓库后，依次确认：
 | 资源 | 位置 | 用途 / 配置方式 |
 |---|---|---|
 | 乐器音效 `piano / drum / guitar / bass` | `Assets/Resources/Audio/ObjectSe/` | 乐器被恐龙触碰 / 玩耍时播放；代码用 `Resources.Load` 读取，**不需要在 Inspector 拖引用** |
+| 弹球音效 `freesound_community-plastic-ball-bounce-14790.mp3` | `Assets/Audio/SE/` | 映射到 `Sfx.BallBounce`（序号 2） |
 | 进球欢呼 `cheering.mp3` | `Assets/Audio/SE/` | 映射到 `AudioManager` 的 `Sfx.Cheering`（序号 23） |
 | 奖励成功 `success.mp3` | `Assets/Audio/SE/` | 映射到 `Sfx.Success`（序号 24） |
 | Bonus BGM `魔王魂 弦乐.mp3` | `Assets/Audio/BGM/` | 映射到 `Music.Victory`（序号 3），BONUS TIME 期间切换，结束后恢复原 BGM |
