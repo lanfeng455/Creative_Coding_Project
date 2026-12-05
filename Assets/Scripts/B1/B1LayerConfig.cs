@@ -17,6 +17,15 @@ public class B1LayerConfig : MonoBehaviour
     public float lowerGroundY = -3.77f;
     [Tooltip("字符雨生成高度")]
     public float lowerCeilingY = 0.3f;
+    [Tooltip("可选：用世界空间字雨画布的顶边对齐森林、数字背景和接字区")]
+    [SerializeField] private RectTransform lowerPlayfieldCanvas;
+
+    internal float GetLowerPlayfieldTop(float floorInset = 0.54f)
+    {
+        if (!lowerPlayfieldCanvas) return upperFloorY - floorInset;
+        Rect rect = lowerPlayfieldCanvas.rect;
+        return lowerPlayfieldCanvas.TransformPoint(new Vector3(rect.center.x, rect.yMax, 0f)).y;
+    }
 
     [Header("上层（恐龙生活区）")]
     [Tooltip("上层地板上表面高度")]

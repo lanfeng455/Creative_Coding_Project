@@ -48,7 +48,7 @@ public sealed class RiftbarkEncounter : ConstructionEncounter
 
     static void Install(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != "TemplateB2") return;
+        if (scene.name != "TemplateB2" && scene.name != "TemplateD") return;
         DinoAgentB1 builder = null;
         BossSkyTransition background = null;
         foreach (GameObject root in scene.GetRootGameObjects())
@@ -334,7 +334,7 @@ public sealed class RiftbarkEncounter : ConstructionEncounter
         Enter(Phase.Cleared);
         dino.StartHomecoming();
         ReleaseBuilder();
-        AudioManager.PlayMusic(Music.Victory, 1.2f);   // BOSS 击破 → 弦乐收尾（回家阶段沿用，不再切换）
+        if (!dino.Homecoming) AudioManager.PlayMusic(Music.Victory, 1.2f);
     }
 
     void DrawVortexImpact()

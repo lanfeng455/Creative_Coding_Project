@@ -23,6 +23,48 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class BubbleReward : MonoBehaviour
 {
+    [SerializeField] private Shader surfaceShader;
+    [SerializeField] private bool saveGroupOnKeep;
+    internal bool HasFrozenPortrait => _session != null && _session.frozen;
+
+    // The bubble already holds the countdown frame. Include the dinosaur and wand
+    // in the souvenir, after the choice labels are hidden and before the bubble rises.
+    internal void SaveGroupPortrait()
+    {
+        var previousTarget = mainCamera.targetTexture;
+        var previousActive = RenderTexture.active;
+        int width = Mathf.Max(64, photoWidth);
+        int height = Mathf.Max(1, Mathf.RoundToInt(width / mainCamera.aspect));
+        var rt = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+        Texture2D image = null;
+        try
+        {
+            mainCamera.targetTexture = rt;
+            mainCamera.Render();
+            RenderTexture.active = rt;
+            image = new Texture2D(width, height, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            image.Apply();
+            SavePng(image);
+        }
+        catch (System.Exception e) { Debug.LogError("[Bubble] Group portrait: " + e.Message); }
+        finally
+        {
+            mainCamera.targetTexture = previousTarget;
+            RenderTexture.active = previousActive;
+            RenderTexture.ReleaseTemporary(rt);
+            if (image) Destroy(image);
+        }
+    }
+
+    private static string SavePng(Texture2D image)
+    {
+        string directory = Path.Combine(Application.persistentDataPath, "BubblePhotos");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, $"bubble_{System.DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+        File.WriteAllBytes(path, image.EncodeToPNG());
+        return path;
+    }
     [Header("引用")]
     [Tooltip("主相机；留空会自动用 Camera.main")]
     public Camera mainCamera;
@@ -279,7 +321,7 @@ public class BubbleReward : MonoBehaviour
 
         var problems = new List<string>();
 
-        bubbleShader = Shader.Find("PrototypeC/Bubble");
+        bubbleShader = surfaceShader ? surfaceShader : Shader.Find("PrototypeC/Bubble");
         if (bubbleShader == null)
         {
             problems.Add("找不到 shader PrototypeC/Bubble（已退回 Unlit/Transparent，不会显示摄像头画面）");
@@ -779,15 +821,12 @@ public class BubbleReward : MonoBehaviour
 
             ApplyDisplayFlips(tex, w, h);
 
-            byte[] png = tex.EncodeToPNG();
-
-            string dir = Path.Combine(Application.persistentDataPath, "BubblePhotos");
-            Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, $"bubble_{System.DateTime.Now:yyyyMMdd_HHmmss}.png");
-            File.WriteAllBytes(path, png);
-
-            Debug.Log($"[Bubble] 照片已保存：{path}（{w}×{h}，来源 {src.width}×{src.height} 摄像头画面）");
-            ReportStatus($"[Bubble] 照片已保存：{path}");
+            if (!saveGroupOnKeep)
+            {
+                string path = SavePng(tex);
+                Debug.Log($"[Bubble] 照片已保存：{path}（{w}×{h}）");
+                ReportStatus($"[Bubble] 照片已保存：{path}");
+            }
 
             // —— 定格：这张纹理归这枚泡泡所有，之后不再接收实时画面 ——
             bubble.snapshot = tex;

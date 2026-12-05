@@ -13,6 +13,7 @@ public class TypeWriterB1 : MonoBehaviour
 
     [Header("显示（世界空间 TMP，编辑器里可调字体/描边/发光）")]
     public TextMeshPro display;
+    [SerializeField] private bool showInputRow = true;
     [Tooltip("显示位置（世界坐标，物品从这里上方生成）")]
     public Vector3 spawnAnchor = new Vector3(-6f, -2.8f, 0f);
     [Tooltip("缓冲区最大长度，超出自动清最旧")]
@@ -83,6 +84,11 @@ public class TypeWriterB1 : MonoBehaviour
     {
         Instance = this;
         MergeRequiredWords();
+        if (!showInputRow)
+        {
+            if (display) display.text = "";
+            return;
+        }
         if (display == null)
         {
             display = B1Text.Make("TW_Display", transform, 5f, new Color(0.55f, 1f, 0.78f, 1f), 2);
@@ -221,6 +227,17 @@ public class TypeWriterB1 : MonoBehaviour
     }
 
     /// <summary>单词 → 物品（下层生成，玩家再弹上去；这正是核心循环）</summary>
+    internal bool TryDeliverBasketWord(string word)
+    {
+        if (!isActiveAndEnabled || InputClosed || !_world || !requestSource || string.IsNullOrEmpty(word)) return false;
+        var ending = requestSource.Homecoming;
+        bool requested = ending && ending.Choosing
+            ? word == PorchHomecoming.Lamp || word == PorchHomecoming.Bell
+            : word == requestSource.RequestedWord;
+        if (requested) SpawnItem(word);
+        return requested;
+    }
+
     private void SpawnItem(string word)
     {
         if (_world == null) return;
@@ -283,9 +300,6 @@ public class TypeWriterB1 : MonoBehaviour
     /// compact=false 时各字母保留原槽位（删除后留空，等指尖移开再缩进）。</summary>
     private void RefreshVisual(int addIndex = -1, bool compact = true)
     {
-        // display 只作为锚点/样式母版，逐字母由 _charMeshes 渲染（避免同一串文字叠两层）
-        display.text = "";
-
         if (compact)
         {
             _slots.Clear();
@@ -295,6 +309,9 @@ public class TypeWriterB1 : MonoBehaviour
         while (_slots.Count < _buffer.Count) _slots.Add(_nextSlot++);
         while (_slots.Count > _buffer.Count) _slots.RemoveAt(_slots.Count - 1);
 
+        if (!showInputRow) return;
+        // display 只作为锚点/样式母版，逐字母由 _charMeshes 渲染（避免同一串文字叠两层）
+        display.text = "";
         while (_charMeshes.Count < _buffer.Count)
             _charMeshes.Add(B1Text.Make("TW_Char", transform, charFontSize, display.color, 2));
         while (_charMeshes.Count > _buffer.Count)

@@ -190,10 +190,26 @@ namespace PrototypeC
         private bool _rewardDinoHomeCaptured;
         private bool _dinoReturned;
         private Music _previousMusic = Music.None;
+        private bool _bonusAudioStarted;
         private bool _bonusMusicSwapped;
 
         public bool IsRunning => _running;
         public bool CanPlay => !_running;
+        private bool homecoming;
+        private WhisperVoiceListener photoMeter;
+
+        internal void PlayAfterHomecoming()
+        {
+            if (_running) return;
+            homecoming = true;
+            if (whisper == null)
+            {
+                photoMeter = gameObject.AddComponent<WhisperVoiceListener>();
+                photoMeter.MeterOnly = true;
+                whisper = photoMeter;
+            }
+            Play();
+        }
 
         private void Awake()
         {
@@ -339,16 +355,15 @@ namespace PrototypeC
                 yield return Wait(pauseFadeSeconds + 0.25f);
 
                 // ② 泡泡水 HDR 降落
-                Stage("泡泡水降落");
-                yield return BottleFall();
-
-                // ③ 恐龙靠近 + 跳两下
-                Stage("恐龙高兴");
-                yield return DinoCheer();
-
-                // ④ 恐龙走出画面
-                Stage("恐龙离场");
-                yield return DinoExit();
+                if (!homecoming)
+                {
+                    Stage("泡泡水降落");
+                    yield return BottleFall();
+                    Stage("恐龙高兴");
+                    yield return DinoCheer();
+                    Stage("恐龙离场");
+                    yield return DinoExit();
+                }
 
                 // ⑤ 奖励面板 + 大恐龙入场
                 Stage("大恐龙入场");
@@ -380,6 +395,17 @@ namespace PrototypeC
 
                 Stage("倒计时");
                 yield return WaitForCountdown();
+                if (homecoming && !bubbleReward.HasFrozenPortrait)
+                {
+                    if (_countdownText) _countdownText.gameObject.SetActive(false);
+                    if (promptText)
+                    {
+                        promptText.gameObject.SetActive(true);
+                        promptText.text = "摄像头未就绪，本轮未拍照。\nCamera unavailable.";
+                    }
+                    yield return Wait(2f);
+                    yield break;
+                }
 
                 // ⑨ 指尖二选一
                 Stage("等待选择");
@@ -392,6 +418,8 @@ namespace PrototypeC
             {
                 Stage("恢复");
                 CleanupAndResume();
+                if (photoMeter != null) Destroy(photoMeter);
+                homecoming = false;
                 _running = false;
             }
         }
@@ -408,7 +436,7 @@ namespace PrototypeC
                 rain.enabled = false;
                 Debug.Log($"[Sequence] 字符雨已暂停（{rain.gameObject.name}）");
             }
-            else
+            else if (!homecoming)
             {
                 Debug.LogWarning("[Sequence] 找不到 GlyphRain：字符雨不会暂停（检查该物体是否被禁用）");
             }
@@ -990,6 +1018,8 @@ namespace PrototypeC
             while (!_choiceMade && elapsed < timeoutSeconds)
             {
                 elapsed += Time.deltaTime;
+                if (homecoming && Input.GetKeyDown(KeyCode.Return)) OnKeepClicked();
+                if (homecoming && Input.GetKeyDown(KeyCode.Escape)) OnDiscardClicked();
                 if (ConsumeSkip()) break;
                 yield return null;
             }
@@ -1038,6 +1068,11 @@ namespace PrototypeC
 
             if (_keepChoice)
             {
+                if (homecoming && bubbleReward.HasFrozenPortrait)
+                {
+                    if (_bonusText) _bonusText.gameObject.SetActive(false);
+                    bubbleReward.SaveGroupPortrait();
+                }
                 bubbleReward.KeepCurrent();
 
                 // 等泡泡升到天花板（最多 8 秒），这期间游戏仍保持暂停
@@ -1120,8 +1155,11 @@ namespace PrototypeC
 
         // —— 收尾 ——
 
-        private void EnterBonusAudio()
+        internal void EnterBonusAudio(bool restartMusic = false)
         {
+            // The porch can start the cue before the photo sequence begins.
+            if (_bonusAudioStarted) return;
+            _bonusAudioStarted = true;
             if (playBonusSfx)
             {
                 AudioManager.Play(Sfx.Cheering);
@@ -1129,15 +1167,15 @@ namespace PrototypeC
             }
 
             if (bonusMusic == Music.None) return;
-            if (AudioManager.CurrentMusic == bonusMusic) return;
-
             _previousMusic = AudioManager.CurrentMusic;
-            _bonusMusicSwapped = true;
-            AudioManager.PlayMusic(bonusMusic, musicSwapFade);
+            _bonusMusicSwapped = _previousMusic != bonusMusic;
+            if (_bonusMusicSwapped || restartMusic)
+                AudioManager.PlayMusic(bonusMusic, musicSwapFade, restart: restartMusic);
         }
 
         private void ExitBonusAudio()
         {
+            _bonusAudioStarted = false;
             if (!_bonusMusicSwapped) return;
             _bonusMusicSwapped = false;
 

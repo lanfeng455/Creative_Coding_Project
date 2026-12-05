@@ -175,6 +175,7 @@ public class LetterAlphabetBar : MonoBehaviour
     /// <summary>按玩法模式设置检测手数：乱码雨需要 2 只手，射线模式 1 只就够（省算力）</summary>
     private void ApplyNumHands()
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         var runner = FindObjectOfType<Mediapipe.Unity.Sample.HandLandmarkDetection.HandLandmarkerRunner>();
         if (runner == null) return;
         int want = playMode == PlayMode.GlyphRain ? 2 : 1;
@@ -183,6 +184,7 @@ public class LetterAlphabetBar : MonoBehaviour
             runner.config.NumHands = want;
             Debug.Log($"[AlphabetBar] 按玩法模式 {playMode} 设置 NumHands={want}");
         }
+#endif
     }
 
     private void Start()

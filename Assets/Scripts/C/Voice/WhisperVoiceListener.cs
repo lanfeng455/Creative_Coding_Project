@@ -15,6 +15,7 @@ namespace PrototypeC
     {
         [Header("引用（留空自动查找）")]
         public B1EventScheduler scheduler;
+        internal bool MeterOnly { get; set; }
 
         [Header("Whisper 模型")]
         [Tooltip("相对 StreamingAssets 的模型文件路径。base.en 快，small.en 更准")]
@@ -145,6 +146,7 @@ namespace PrototypeC
 
             // 麦克风先启动：吹气判定只需要电平，不能因为模型缺失/加载失败而拿不到声音
             StartListening();
+            if (MeterOnly) return;
 
             string modelPath = System.IO.Path.Combine(Application.streamingAssetsPath, modelFile);
             if (!System.IO.File.Exists(modelPath))

@@ -66,7 +66,7 @@ public sealed class CyberControlVisual : MonoBehaviour
 
     private Rect GetRect()
     {
-        float top = upperBoundary != null ? upperBoundary.bounds.min.y : world.upperFloorY - 0.54f;
+        float top = upperBoundary != null ? upperBoundary.bounds.min.y : world.GetLowerPlayfieldTop();
         return Rect.MinMaxRect(world.boundsXMin, world.lowerGroundY, world.boundsXMax, top);
     }
 

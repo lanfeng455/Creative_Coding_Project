@@ -6,9 +6,8 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.Events;
 
-using Mediapipe.Tasks.Vision.HandLandmarker;
 
-public class RightHandIndexRayProvider : MonoBehaviour
+public partial class RightHandIndexRayProvider : MonoBehaviour
 {
     [Header("引用（可留空，会自动在场景中查找）")]
     [Tooltip("挂着 HandLandmarkerResultAnnotationController 的物体")]
@@ -181,6 +180,9 @@ public class RightHandIndexRayProvider : MonoBehaviour
 
     private void Awake()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        CreateLineRendererIfNeeded();
+#else
         Debug.Log("[IndexRay] Awake() 开始...");
         TryAutoFindReferences();
         CreateLineRendererIfNeeded();
@@ -192,6 +194,7 @@ public class RightHandIndexRayProvider : MonoBehaviour
                   $" isMirrored={isMirrored}, " +
                   $" LineRenderer={(lineRenderer != null ? lineRenderer.gameObject.name + " ✓" : "null ✗")}, " +
                   $" Screen={Screen.width}x{Screen.height}");
+#endif
     }
 
     private void CreateLineRendererIfNeeded()
@@ -338,6 +341,7 @@ public class RightHandIndexRayProvider : MonoBehaviour
         }
     }
 
+#if !UNITY_WEBGL || UNITY_EDITOR
     private void LateUpdate()
     {
         float now = Time.unscaledTime;
@@ -649,6 +653,8 @@ public class RightHandIndexRayProvider : MonoBehaviour
         UpdateLineRenderer3D(_lastScreenPip, _lastScreenHitPoint);
     }
 
+
+#endif
     // 上一次打印 handedness 数量（避免刷屏）
     private int _lastHandednessDump = -1;
     private int _lastHandednessFallback = -1;

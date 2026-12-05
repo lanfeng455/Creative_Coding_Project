@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -40,3 +41,4 @@ namespace Mediapipe.Unity.Tutorial
     }
   }
 }
+#endif

@@ -864,6 +864,7 @@ GameObject:
   m_Component:
   - component: {fileID: 521771836}
   - component: {fileID: 521771835}
+  - component: {fileID: 521771837}
   m_Layer: 0
   m_Name: B2_Scheduler
   m_TagString: Untagged
@@ -878,7 +879,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 521771834}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2931320fb0bf731438486ac662af4325, type: 3}
   m_Name: 
@@ -895,6 +896,22 @@ MonoBehaviour:
   voiceFocusSeconds: 5
   voiceLetterChance: 0.9
   voiceUnrelatedSkipChance: 0.6
+--- !u!114 &521771837
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 521771834}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4b385795ced4a7cb6bad4971314dac0, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Pinosaur.Exhibition.B2PalmBasket
+  world: {fileID: 1235745678}
+  dino: {fileID: 1836402203}
+  writer: {fileID: 1999578282}
+  handTrackingSource: {fileID: 1064799461}
 --- !u!4 &521771836
 Transform:
   m_ObjectHideFlags: 0
@@ -3865,7 +3882,7 @@ MonoBehaviour:
   charSpacing: 0.72
   charFontSize: 4.5
   deleteZoneOffsetX: 0
-  fingertipDeleteEnabled: 1
+  fingertipDeleteEnabled: 0
   deleteDwell: 0.16
   reArmDelay: 0.35
   leaveMarginX: 0.12
@@ -4042,7 +4059,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &2116277014
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -16,14 +16,15 @@ internal sealed class PorchDetails : MonoBehaviour
     Sprite glowSprite;
     Texture2D glowTexture;
     Transform panel, cursor, socket, doorLeaf, window, paw;
-    SpriteRenderer lampGlow, stepGlow, paneGlow;
+    SpriteRenderer lampGlow, stepGlow, paneGlow, interior;
+    SpriteRenderer carriedHalo;
     TextMeshPro title, hint;
     public Transform Gift { get; private set; }
     public Vector3 Hook => transform.TransformPoint(new Vector3(-.70f, 1.63f, -.95f));
     public Vector3 Door => transform.TransformPoint(new Vector3(-.15f, .24f, -1f));
     public Vector3 Window => transform.TransformPoint(new Vector3(-.15f, 1.84f, -.8f));
 
-    Transform Part(string label, Transform parent, Vector3 local, Shape shape, int order)
+    internal Transform Part(string label, Transform parent, Vector3 local, Shape shape, int order)
     {
         var part = new GameObject(label).transform;
         part.SetParent(parent, false);
@@ -37,7 +38,7 @@ internal sealed class PorchDetails : MonoBehaviour
         return part;
     }
 
-    static void Ring(Shape s, Vector2 center, float radius, float width, Color color, int sides = 16)
+    internal static void Ring(Shape s, Vector2 center, float radius, float width, Color color, int sides = 16)
     {
         Vector2 prev = center + Vector2.up * radius;
         for (int i = 1; i <= sides; i++)
@@ -109,7 +110,7 @@ internal sealed class PorchDetails : MonoBehaviour
         if (visible) cursor.position = new Vector3(pos.x,pos.y,-3.2f);
     }
 
-    public void MakeGift(bool lamp, Vector3 at)
+    public void MakeGift(bool lamp, Vector3 at, bool guide = true)
     {
         var s = new Shape();
         s.Beam(Vector2.zero, new Vector2(0,-.15f), .035f, Iron);
@@ -133,7 +134,7 @@ internal sealed class PorchDetails : MonoBehaviour
         Gift = Part(lamp ? "Porch lantern" : "Porch wind bell", transform, Vector3.zero, s, 14);
         Gift.position = at;
         Gift.localScale = Vector3.one * 1.4f;
-        socket.gameObject.SetActive(true);
+        socket.gameObject.SetActive(guide);
     }
 
     public void PreviewHook(bool near)
@@ -146,6 +147,22 @@ internal sealed class PorchDetails : MonoBehaviour
         Gift.position = Hook;
         Gift.localScale = Vector3.one;
         socket.gameObject.SetActive(false);
+    }
+
+    internal void BasketLampLight(float level)
+    {
+        if (!carriedHalo)
+        {
+            carriedHalo = Glow("Lantern halo", Vector3.zero, new(1.16f,1.25f), Color.clear, 13);
+            lampGlow = Glow("Lantern flame", Vector3.zero, new(.37f,.42f), Color.clear, 15);
+            foreach (var light in new[] { carriedHalo, lampGlow })
+            {
+                light.transform.SetParent(Gift, false);
+                light.transform.localPosition = new Vector3(0f,-.50f,-.01f);
+            }
+        }
+        carriedHalo.color = new Color(1f,.77f,.3f,.34f*level);
+        lampGlow.color = new Color(1f,.94f,.68f,level);
     }
 
     SpriteRenderer Glow(string label, Vector3 local, Vector2 size, Color color, int order)
@@ -164,12 +181,17 @@ internal sealed class PorchDetails : MonoBehaviour
             glowTexture.SetPixels32(pixels); glowTexture.Apply(false,true);
             glowSprite = Sprite.Create(glowTexture,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);
         }
+        return SpriteLayer(label, local, size, color, order, glowSprite);
+    }
+
+    SpriteRenderer SpriteLayer(string label, Vector3 local, Vector2 size, Color color, int order, Sprite sprite)
+    {
         var go = new GameObject(label);
         go.transform.SetParent(transform,false);
         go.transform.localPosition = local;
         go.transform.localScale = new Vector3(size.x,size.y,1);
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = glowSprite; sr.color = color; sr.sortingOrder = order;
+        sr.sprite = sprite; sr.color = color; sr.sortingOrder = order;
         return sr;
     }
 
@@ -179,18 +201,29 @@ internal sealed class PorchDetails : MonoBehaviour
         if (lamp)
         {
             var at = transform.InverseTransformPoint(Hook) + Vector3.down*.48f;
-            lampGlow = Glow("Lantern flame", at, new(.37f,.42f), Glass, 15);
-            Glow("Lantern halo", at, new(1.16f,1.25f), new Color(1,.77f,.3f,.34f), 13);
+            if (!carriedHalo)
+            {
+                lampGlow = Glow("Lantern flame", at, new(.37f,.42f), Glass, 15);
+                Glow("Lantern halo", at, new(1.16f,1.25f), new Color(1,.77f,.3f,.34f), 13);
+            }
             stepGlow = Glow("Light on doorstep",new(-.55f,.20f,-.7f),new(1.9f,.36f),gold,3);
         }
-        paneGlow = Glow("Warm window",new(-.15f,1.84f,-.8f),new(.77f,.80f),gold,2);
+        var pane = transform.InverseTransformPoint(Window);
+        if (!builder.TryGetComponent<DinoTaskVisual>(out var visual) || !visual.CharacterMesh)
+        {
+            // The built-in glass is bright gold even with the halo disabled.
+            // Fade a room interior inside its wooden frame, behind the yellow sprite.
+            interior = SpriteLayer("Window interior", pane, new(.41f,.44f), Color.clear, 1, B1Visuals.Square);
+        }
+        paneGlow = Glow("Warm window",pane,new(.77f,.80f),Color.clear,2);
     }
 
     public void LightLevel(float level)
     {
-        if (lampGlow) lampGlow.color = new Color(1,.94f,.68f,level);
+        if (lampGlow && !carriedHalo) lampGlow.color = new Color(1,.94f,.68f,level);
         if (stepGlow) stepGlow.color = new Color(1,.73f,.31f,.66f*level);
-        if (paneGlow) paneGlow.color = new Color(1,.81f,.46f,.74f*level);
+        if (interior) interior.color = new Color(.20f,.14f,.12f,.98f*level);
+        if (paneGlow) paneGlow.color = new Color(1,.81f,.46f,(interior ? .12f : .74f)*level);
     }
 
     public void OpenDoor(float amount)
@@ -212,7 +245,7 @@ internal sealed class PorchDetails : MonoBehaviour
         doorLeaf.localRotation = Quaternion.Euler(0,-78f*amount,0);
     }
 
-    public void WindowWave(float time)
+    public bool WindowWave(float time)
     {
         if (!window)
         {
@@ -241,9 +274,9 @@ internal sealed class PorchDetails : MonoBehaviour
             }
             portrait.sortingOrder = 5;
             FrameHeadAtSill(portrait);
-            var blue = new Color(.16f,.48f,.56f);
-            s.Beam(Vector2.zero,new(.075f,.061f),.043f,blue);
-            s.BevelBox(new(.083f,.073f),new(.052f,.055f),blue);
+            Color pawColor = dinoModel ? new Color(.16f,.48f,.56f) : new Color(.96f,.74f,.25f);
+            s.Beam(Vector2.zero,new(.075f,.061f),.043f,pawColor);
+            s.BevelBox(new(.083f,.073f),new(.052f,.055f),pawColor);
             paw = Part("Waving paw",window,new(.096f,-.172f,-.30f),s,6);
             s = new Shape();
             s.Box(Vector2.zero,new(.51f,.045f),new Color(.53f,.37f,.24f));
@@ -252,16 +285,18 @@ internal sealed class PorchDetails : MonoBehaviour
         window.localScale = Vector3.one*Mathf.SmoothStep(.01f,1,Mathf.Clamp01(time/.3f));
         float wave = Mathf.Clamp01((time-.15f)/1.45f);
         paw.localRotation = Quaternion.Euler(0,0,12 + 36*Mathf.Sin(wave*4*Mathf.PI)*Mathf.Sin(wave*Mathf.PI));
+        return wave >= 1f;
     }
 
     void FrameHeadAtSill(Renderer portrait)
     {
         Transform model = portrait.transform;
         if (portrait.bounds.size.y <= 0) return;
-        model.localScale *= .55f / portrait.bounds.size.y;
+        bool pixelDino = portrait is SpriteRenderer;
+        model.localScale *= (pixelDino ? .69f : .55f) / portrait.bounds.size.y;
         Bounds bounds = portrait.bounds;
         float jaw = Mathf.Lerp(bounds.min.y, bounds.max.y, .54f);
-        Vector3 sill = Window + new Vector3(-.068f, -.20f, 0);
+        Vector3 sill = Window + (pixelDino ? new Vector3(-.14f,-.14f,0) : new Vector3(-.068f,-.20f,0));
         model.position += sill - new Vector3(bounds.center.x, jaw, bounds.center.z);
 
         if (portrait is SpriteRenderer sprite)

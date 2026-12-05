@@ -15,6 +15,10 @@ namespace Mediapipe.Unity.Sample.HandLandmarkDetection
   {
     [SerializeField] private HandLandmarkerResultAnnotationController _handLandmarkerResultAnnotationController;
 
+    // Results belong to MediaPipe. Observers must copy what they need before returning.
+    // Live stream notifications run on the inference thread.
+    public event System.Action<HandLandmarkerResult> HandFrame;
+
     private Experimental.TextureFramePool _textureFramePool;
 
     // 结果版本号与时间戳：外部组件（如 RightHandIndexRayProvider）用它们判断
@@ -140,20 +144,24 @@ namespace Mediapipe.Unity.Sample.HandLandmarkDetection
             if (taskApi.TryDetect(image, imageProcessingOptions, ref result))
             {
               _handLandmarkerResultAnnotationController.DrawNow(result);
+              HandFrame?.Invoke(result);
             }
             else
             {
               _handLandmarkerResultAnnotationController.DrawNow(default);
+              HandFrame?.Invoke(default);
             }
             break;
           case Tasks.Vision.Core.RunningMode.VIDEO:
             if (taskApi.TryDetectForVideo(image, GetCurrentTimestampMillisec(), imageProcessingOptions, ref result))
             {
               _handLandmarkerResultAnnotationController.DrawNow(result);
+              HandFrame?.Invoke(result);
             }
             else
             {
               _handLandmarkerResultAnnotationController.DrawNow(default);
+              HandFrame?.Invoke(default);
             }
             break;
           case Tasks.Vision.Core.RunningMode.LIVE_STREAM:
@@ -166,6 +174,7 @@ namespace Mediapipe.Unity.Sample.HandLandmarkDetection
     private void OnHandLandmarkDetectionOutput(HandLandmarkerResult result, Image image, long timestamp)
     {
       _handLandmarkerResultAnnotationController.DrawLater(result);
+      HandFrame?.Invoke(result);
       System.Threading.Interlocked.Exchange(ref _resultTimestampMs, timestamp);
       System.Threading.Interlocked.Increment(ref _resultVersion);
     }

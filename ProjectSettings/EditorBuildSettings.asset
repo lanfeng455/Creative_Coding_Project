@@ -6,8 +6,20 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Exhibition/Scenes/ExhibitMenu.unity
+    guid: 8dc6ebcb6a1747cea512f9c29b6ab6c3
+  - enabled: 1
+    path: Assets/Exhibition/Scenes/ExhibitGame.unity
+    guid: 5d640149bd9a4009814eed804c201802
+  - enabled: 1
+    path: Assets/Exhibition/Scenes/ExhibitScores.unity
+    guid: 3f5809ea6cd044adbc2fe662177f69cc
+  - enabled: 1
     path: Assets/Scenes/TemplateB2.unity
     guid: 9a73d8605771b83408510dc378b5f1fe
+  - enabled: 1
+    path: Assets/Scenes/TemplateD.unity
+    guid: 04b596b74a5d4b9995395cb1f628c667
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f,
       type: 2}

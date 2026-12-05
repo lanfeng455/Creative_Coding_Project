@@ -16,6 +16,9 @@ public sealed class ForestGladeBackground : MonoBehaviour
     [SerializeField] private B1LayerConfig world;
     [SerializeField] private Transform subject;
     [SerializeField] private Layer[] layers = Array.Empty<Layer>();
+    [Header("Evening artwork (optional)")]
+    [SerializeField] private Texture2D eveningGlade;
+    [SerializeField] private Texture2D eveningCanopy;
     [SerializeField] private Vector3 referencePosition;
     [SerializeField, Min(0.1f)] private float response = 2.5f;
     [SerializeField, Range(0.6f, 0.9f)] private float groundLineFromTop = 0.755f;
@@ -28,6 +31,10 @@ public sealed class ForestGladeBackground : MonoBehaviour
     private BossSkyTransition bossSky;
     private static readonly int Scroll = Shader.PropertyToID("_Scroll");
     private static readonly int ClipRect = Shader.PropertyToID("_ClipRect");
+    private static readonly int CalmTint = Shader.PropertyToID("_CalmTint");
+    private static readonly int CalmPainting = Shader.PropertyToID("_CalmPainting");
+    private static readonly int CalmMapping = Shader.PropertyToID("_CalmMapping");
+    private static readonly int CalmFloor = Shader.PropertyToID("_CalmFloor");
 
     public void Configure(B1LayerConfig configuration, Transform target, Layer[] backgroundLayers,
         SpriteRenderer bottomBoundary = null)
@@ -43,7 +50,7 @@ public sealed class ForestGladeBackground : MonoBehaviour
 
     private void OnEnable()
     {
-        if (Application.IsPlaying(gameObject) && gameObject.scene.name == "TemplateB2")
+        if (Application.IsPlaying(gameObject) && (gameObject.scene.name == "TemplateB2" || gameObject.scene.name == "TemplateD"))
         {
             if (!TryGetComponent(out bossSky)) bossSky = gameObject.AddComponent<BossSkyTransition>();
             bossSky.Bind(layers);
@@ -69,7 +76,7 @@ public sealed class ForestGladeBackground : MonoBehaviour
         float bottom = top - height;
         float visibleBottom = groundBottomBoundary != null
             ? groundBottomBoundary.bounds.max.y
-            : world.upperFloorY - groundEdgeThickness;
+            : world.GetLowerPlayfieldTop(groundEdgeThickness);
         visibleBottom = Mathf.Clamp(visibleBottom, bottom, world.upperFloorY);
         Vector2 target = Vector2.zero;
         if (subject != null)
@@ -102,9 +109,48 @@ public sealed class ForestGladeBackground : MonoBehaviour
                 visibleBottom, right, top));
             properties.SetVector(Scroll, new Vector4(smoothedOffset.x * layer.maximumUvOffset.x,
                 smoothedOffset.y * layer.maximumUvOffset.y, 0f, 0f));
+            if (eveningGlade && eveningCanopy)
+            {
+                // Meet the photo backdrop at its grass edge, above the existing platform.
+                properties.SetFloat(CalmFloor, 1f - groundLineFromTop + .015f / height);
+                ApplyEveningLayer(i, width, top - world.upperFloorY);
+            }
             if (bossSky && bossSky.isActiveAndEnabled) bossSky.ApplyLayer(properties, i);
             sprite.SetPropertyBlock(properties);
         }
+    }
+
+    private void ApplyEveningLayer(int index, float stageWidth, float forestHeight)
+    {
+        // This painting already contains the ridges and distant trees. Keep their old
+        // renderers available for the five-layer Boss reveal.
+        switch (index)
+        {
+            case 0:
+                SetPainting(eveningGlade, .477f, 1f, new Color(.85f, .83f, .80f));
+                break;
+            case 1:
+            case 2:
+                properties.SetColor(CalmTint, Color.clear);
+                break;
+            case 4:
+                // The upper 42% is the overhanging branch used in the photo scene.
+                float canopyWidth = forestHeight * eveningCanopy.width / (eveningCanopy.height * .42f);
+                SetPainting(eveningCanopy, .42f, Mathf.Min(canopyWidth / stageWidth, .375f),
+                    new Color(.88f, .85f, .80f));
+                break;
+        }
+    }
+
+    private void SetPainting(Texture2D texture, float upperFraction, float widthFraction, Color tint)
+    {
+        // Align the bottom of the crop to the dinosaur's floor and the right edge
+        // to the stage. Scroll remains independent for the far painting and the canopy.
+        float sx = 1f / widthFraction;
+        float sy = upperFraction / groundLineFromTop;
+        properties.SetTexture(CalmPainting, texture);
+        properties.SetVector(CalmMapping, new Vector4(sx, sy, 1f - sx, 1f - sy));
+        properties.SetColor(CalmTint, tint);
     }
 
     private void OnDisable()

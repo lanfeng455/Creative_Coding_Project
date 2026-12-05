@@ -229,11 +229,11 @@ public class AudioManager : MonoBehaviour
 
     /// <summary>切换背景音乐（按枚举，交叉淡入淡出）。
     /// 例：AudioManager.PlayMusic(Music.Tension); 恢复日常时 AudioManager.PlayMusic(Music.Main, 1.5f);</summary>
-    public static void PlayMusic(Music music, float fade = -1f)
+    public static void PlayMusic(Music music, float fade = -1f, bool restart = false)
     {
         var mgr = Instance;
         if (fade < 0f) fade = mgr.musicCrossFade;
-        if (music == mgr._currentMusic && mgr.ActiveMusic.isPlaying) return;
+        if (!restart && music == mgr._currentMusic && mgr.ActiveMusic.isPlaying) return;
         mgr._currentMusic = music;
         mgr._musicClips.TryGetValue(music, out var clip);
         if (music == Music.None || clip == null)

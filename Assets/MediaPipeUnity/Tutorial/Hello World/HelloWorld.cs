@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 // Copyright (c) 2021 homuler
 //
 // Use of this source code is governed by an MIT-style
@@ -50,3 +51,4 @@ node {
     }
   }
 }
+#endif

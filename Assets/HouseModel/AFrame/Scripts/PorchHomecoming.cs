@@ -1,17 +1,22 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Pinosaur.Exhibition;
 
 [DisallowMultipleComponent]
 public sealed class PorchHomecoming : MonoBehaviour
 {
     public const string Lamp = "LAMP", Bell = "BELL";
-    public enum Phase { Return, Choice, Hang, Listen, Enter, Wave, Finished }
+    public enum Phase { Return, Choice, Hang, Listen, Enter, Wave, Finished, Photo, BasketGift }
     public Phase CurrentPhase { get; private set; }
     public string GiftWord { get; private set; }
     public bool Choosing => CurrentPhase == Phase.Choice;
+    internal bool GiftOnHook => hoist != null && hoist.OnHook;
 
     DinoAgentB1 dino;
+    PrototypeC.DinoBubbleSequence photoSequence;
+    bool photoStarted;
     PorchDetails porch;
+    PorchGiftHoist hoist;
     RightHandIndexRayProvider hand;
     Camera cam;
     AudioSource sound;
@@ -24,6 +29,7 @@ public sealed class PorchHomecoming : MonoBehaviour
     internal void Begin(DinoAgentB1 builder)
     {
         dino = builder;
+        photoSequence = builder.world.GetComponent<PrototypeC.DinoBubbleSequence>();
         cam = Camera.main;
         startCamera = cam.transform.position;
         startZoom = cam.orthographicSize;
@@ -38,6 +44,7 @@ public sealed class PorchHomecoming : MonoBehaviour
         TypeWriterB1.Instance?.Clear();
         sound = gameObject.AddComponent<AudioSource>();
         sound.playOnAwake = false;
+        AudioManager.PlayMusic(photoSequence ? Music.Main : Music.Victory, 1.2f);
         AudioManager.PlayAmbience(Sfx.Ambience, 1f);
         PlaySound("ForestReturn", .65f);
     }
@@ -67,13 +74,21 @@ public sealed class PorchHomecoming : MonoBehaviour
     {
         if (!Choosing || (word != Lamp && word != Bell)) return;
         GiftWord = word;
-        // Stop the arcade input after the choice. The porch still reads the hand directly.
         var writer = TypeWriterB1.Instance;
         if (writer) { writer.Clear(); writer.gameObject.SetActive(false); }
         var band = FindFirstObjectByType<SlingshotBand>();
         if (band) band.gameObject.SetActive(false);
         foreach (var letter in PhysicsLetter.All)
             if (letter && letter.gameObject.scene == gameObject.scene) Destroy(letter.gameObject);
+        var level = photoSequence ? FindFirstObjectByType<B2PalmBasket>() : null;
+        var basket = level ? level.GetComponentInChildren<ExhibitBasket>() : null;
+        if (basket)
+        {
+            Change(Phase.BasketGift);
+            hoist = new PorchGiftHoist(porch, dino, basket.transform, level.BasketRange(basket.Width), word == Lamp,
+                () => PlaySound("PorchChime", .90f));
+            return;
+        }
         Vector2 screen = Input.mousePosition;
         if (hand && hand.TryGetPorchPointer(out var tip,out _)) screen = tip;
         Vector3 view = cam.ScreenToViewportPoint(screen);
@@ -82,6 +97,13 @@ public sealed class PorchHomecoming : MonoBehaviour
         Vector3 at = cam.ViewportToWorldPoint(new Vector3(view.x, view.y, -1f-cam.transform.position.z));
         porch.MakeGift(word == Lamp, at);
         Change(Phase.Hang);
+    }
+
+    internal void MoveGiftBasket(Vector2 center, float width, bool handsReady)
+    {
+        if (CurrentPhase != Phase.BasketGift || !hoist.Tick(center, width, handsReady, Time.deltaTime)) return;
+        dinoScale = dino.transform.localScale;
+        StartEntry();
     }
 
     void Update()
@@ -105,8 +127,21 @@ public sealed class PorchHomecoming : MonoBehaviour
             case Phase.Enter: EnterHouse(); break;
             case Phase.Wave:
                 FrameHouse(1);
-                porch.WindowWave(age);
-                if (age >= 3.7f) Change(Phase.Finished);
+                if (porch.WindowWave(age) && photoSequence)
+                    photoSequence.EnterBonusAudio();
+                if (age >= 3.7f) Change(photoSequence ? Phase.Photo : Phase.Finished);
+                break;
+            case Phase.Photo:
+                if (!photoStarted)
+                {
+                    FrameHouse(1f - Ease(age / 1.1f));
+                    if (age >= 1.1f)
+                    {
+                        photoStarted = true;
+                        photoSequence.PlayAfterHomecoming();
+                    }
+                }
+                else if (!photoSequence.IsRunning) Change(Phase.Finished);
                 break;
         }
         if (!replaying) porch.Layout(cam, CurrentPhase == Phase.Finished);
@@ -192,7 +227,7 @@ public sealed class PorchHomecoming : MonoBehaviour
 
     void StartEntry()
     {
-        if (GiftWord == Bell) PlaySound("PorchChime", .90f);
+        if (GiftWord == Bell && hoist == null) PlaySound("PorchChime", .90f);
         porch.LightUp(GiftWord == Lamp);
         porch.Pointer(Vector2.zero,false);
         Change(Phase.Enter);
